@@ -11,7 +11,9 @@ describe('maç ayarları', () => {
       seed: 5,
       demo: null,
       skipMenu: false,
+      stress: false,
     });
+    expect(readGameConfig('?stress')).toMatchObject({ stress: true, skipMenu: true });
     expect(readGameConfig('?demo').demo).toBe('saldirgan');
     expect(readGameConfig('?demo').skipMenu).toBe(true);
     expect(readGameConfig('?play').skipMenu).toBe(true);

@@ -9,13 +9,22 @@ Tarih: 9 Aralık 2026 · Durum: taslak, onay bekliyor · Dayanak: [mw2-analiz.md
 **Tek cümle:** Telefonda, yapay zekâya karşı 1'e 1 oynanan, 3–5 dakikalık bina ele geçirme
 strateji oyunu. Hiç yetenek yok; kazananı sadece asker yönetimi belirler.
 
+> **Asıl hedef: PvP çok oyunculu.** BigWars insanların birbirine karşı oynaması için yapılıyor.
+> MVP yapay zekâya karşı, çünkü önce oyunun eğlenceli olduğunu ucuza kanıtlamak gerekiyor.
+> Ama her karar PvP'ye göre verilir:
+> - Çekirdek deterministik: aynı komutlar her cihazda aynı sonucu verir.
+> - Oyuncu, bot ve ağ aynı komutları kullanır (K11).
+> - Aynı çekirdek ileride sunucuda da çalışır.
+>
+> PvP, MVP'den hemen sonraki ilk iştir (§5).
+
 | MVP'de VAR | MVP'de YOK (sonraki fazlara) |
 |---|---|
 | Köy (üretim), kule (savunma), demirhane (küresel güç) | Aktif yetenekler (kahraman yetenekleri) |
 | Yükseltme ve dönüşüm (bedeli askerle ödenir) | Pasif yetenekler, artefaktlar |
 | Savaş formülü, ele geçirince seviye düşmesi | Enerji (yalnızca yetenekler için vardı) |
 | **Moral** (yetenek değil, çekirdek kural; geri dönüş mekanizması) | Kahramanlar |
-| Küresel nüfus tavanı, nötr binalar, kuleler | Çok oyunculu (PvP), dereceli, sıralama |
+| Küresel nüfus tavanı, nötr binalar, kuleler | Çok oyunculu (PvP), dereceli, sıralama: MVP'den hemen sonra, asıl hedef |
 | Yapay zekâ: 3 zorluk | Domination, Tepenin Kralı, 2v2, 3–4 kişilik |
 | 5 harita, kısa ve atlanabilir öğretici | Kampanya, mağaza, para, sandık, reklam |
 | Android sürümü | iOS (Mac gerektirir; MVP sonrası) |
@@ -317,13 +326,20 @@ Oyunun adı: **BigWars** (9 Ara 2026). Tema bu ada uyacak şekilde seçilecek.
 
 ## 5. MVP sonrası yol haritası (sıra değişebilir)
 
-1. **Yayın (soft launch):** birkaç ülkede mağaza sayfası; 1., 7. ve 30. gün geri dönme
-   ölçümü.
-2. **Kahramanlar ve aktif yetenekler:** enerji sistemi (500 / +2.5 sn), kendi kahramanlarımız
+1. **Çok oyunculu (PvP), asıl hedef:**
+   - **Sunucu:** aynı çekirdek sunucuda çalışır ve maçın tek doğrusu sunucudur; hile
+     yapılamaz.
+   - **Girdi:** oyuncular yalnızca komut gönderir.
+   - **Gecikme:** komutlar birkaç adım sonrasına planlanır, böylece ağ gecikmesi
+     hissedilmez.
+   - **Bağlantı:** kopunca maça geri dönülebilir.
+   - **Sıra:** önce arkadaşla oda kodu, sonra eşleştirme, dereceli maç ve sıralama.
+2. **Yayın (soft launch):** PvP ile birlikte, birkaç ülkede mağaza sayfası. 1., 7. ve 30.
+   gün geri dönme oranı ölçülür.
+3. **Kahramanlar ve aktif yetenekler:** enerji sistemi (500 / +2.5 sn), kendi kahramanlarımız
    ve kendi yeteneklerimiz.
-3. **Kampanya:** mekanikleri kademeli öğreten bölümler.
-4. **Çok oyunculu (PvP):** aynı çekirdekle sunucu; önce arkadaşla, sonra eşleştirme.
-5. **Modlar:** Domination, Tepenin Kralı, 2v2, 3–4 kişilik.
+4. **Modlar:** Domination, Tepenin Kralı, 2v2, 3–4 kişilik.
+5. **Kampanya:** mekanikleri kademeli öğreten bölümler.
 6. **Gelir:** parayla güç olmadan; kozmetik, isteğe bağlı ödüllü reklam.
 
 ---

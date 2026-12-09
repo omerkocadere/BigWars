@@ -22,6 +22,13 @@ export interface FrameSummary {
   over33ms: number;
 }
 
+/** Performans kapısının hedefleri (docs/performans-kapisi.md): orta telefonda 60, ucuzda 30 fps. */
+export function fpsVerdict(fps: number): string {
+  if (fps >= 57) return '60 hedefi ✓';
+  if (fps >= 29) return '30 hedefi ✓';
+  return 'hedef altı ✗';
+}
+
 /** En yakın sıra yöntemiyle yüzdelik. `sorted` artan sırada olmalı. */
 export function percentile(sorted: readonly number[], p: number): number {
   if (sorted.length === 0) return 0;

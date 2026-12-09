@@ -12,6 +12,7 @@ import { Controls } from './Controls.ts';
 import { Hud } from './Hud.ts';
 import { fitView } from './layout.ts';
 import type { MatchStart } from './MenuScene.ts';
+import { STRESS_DRIVE_EVERY, StressTest } from './StressTest.ts';
 import { WorldView } from './WorldView.ts';
 
 const RULES = compileRules();
@@ -38,6 +39,8 @@ export class GameScene extends Phaser.Scene {
   private bot!: Bot;
   /** Gösteri ayarında senin yerine oynayan bot. */
   private autopilot: Bot | null = null;
+  /** Performans testi açıksa yükü süren ve ölçen nesne; botlar o sırada oynamaz. */
+  private stress: StressTest | null = null;
   private view!: WorldView;
   private controls!: Controls;
   private hud!: Hud;
@@ -56,6 +59,10 @@ export class GameScene extends Phaser.Scene {
     buildAtlas(this);
     fitView(this);
     this.world = new World(MAPS[this.config.map], RULES, { recordEvents: true });
+    const stress = data.stress ?? this.config.stress;
+    this.stress = stress
+      ? new StressTest(this, this.world, () => this.scene.start('menu'), () => this.scene.restart({ bot: this.botName, stress: true }))
+      : null;
     this.botName = data.bot ?? this.config.bot;
     this.bot = simpleBot(PRESETS[this.botName])(mulberry32(this.config.seed));
     const { demo } = this.config;
@@ -68,7 +75,7 @@ export class GameScene extends Phaser.Scene {
       command: (cmd) => this.issue(cmd),
       pause: () => this.pause(),
       resume: () => this.resume(),
-      restart: () => this.scene.restart({ bot: this.botName } satisfies MatchStart),
+      restart: () => this.scene.restart({ bot: this.botName, stress } satisfies MatchStart),
       mainMenu: () => this.scene.start('menu'),
     });
     this.controls = new Controls(this, this.world, YOU, {
@@ -101,6 +108,7 @@ export class GameScene extends Phaser.Scene {
   private resume(): void {
     this.paused = false;
     this.acc = 0;
+    this.stress?.restartMeasure();
   }
 
   override update(time: number, delta: number): void {
@@ -108,7 +116,9 @@ export class GameScene extends Phaser.Scene {
     if (!this.paused && !w.over) {
       this.acc += Math.min(delta, MAX_FRAME_MS);
       while (this.acc >= TICK_MS && !w.over) {
-        if (w.tick % this.config.thinkEvery === 0) {
+        if (this.stress) {
+          if (w.tick % STRESS_DRIVE_EVERY === 0) this.stress.drive();
+        } else if (w.tick % this.config.thinkEvery === 0) {
           if (w.players[BOT].alive) for (const cmd of this.bot.think(w, BOT)) w.command(cmd);
           if (this.autopilot && w.players[YOU].alive) for (const cmd of this.autopilot.think(w, YOU)) w.command(cmd);
         }
@@ -119,6 +129,10 @@ export class GameScene extends Phaser.Scene {
     }
     this.view.draw(w.over ? 0 : this.acc / TICK_MS, time, this.controls);
     this.hud.update();
+    if (this.stress) {
+      if (!this.paused) this.stress.frame(performance.now());
+      return; // testte maç sonu ekranı yok; sonucu test gösterir
+    }
     if (w.over && !this.ended) {
       this.ended = true;
       this.controls.cancel();

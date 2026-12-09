@@ -18,6 +18,8 @@ export interface SelectionState {
   readonly pointer: { readonly x: number; readonly y: number } | null;
 }
 
+/** Gönderme oku: çizgi kalınlığı, saydamlık, ok başının boyu ve açısı (radyan). */
+const ARROW = { width: 6, alpha: 0.6, head: 20, angle: 0.55 } as const;
 const LANE = 5.5; // sıradaki askerler arası yanal mesafe
 const WALK_RATE = 0.008; // yürüme karesi / ms
 const SHOT_MS = 140;
@@ -160,10 +162,12 @@ export class WorldView {
       const target = sel.hover !== null ? this.world.buildings[sel.hover] : null;
       const tx = target ? target.x : sel.pointer.x;
       const ty = target ? target.y : sel.pointer.y;
+      const r = this.world.rules.radius;
       for (const id of sel.sources) {
         if (id === sel.hover) continue;
         const s = this.world.buildings[id];
-        this.lines.line(s.x, s.y, tx, ty, 6, COLOR.white, 0.55);
+        // Ok: kaynağın kenarından hedefin kenarına (hedef yoksa parmağa), ucunda ok başı.
+        this.arrow(s.x, s.y, tx, ty, r + 4, target ? r + 10 : 0);
       }
     }
     this.lines.end();
@@ -190,6 +194,29 @@ export class WorldView {
       }
     }
     this.dots.end();
+  }
+
+  /** (x1,y1)'den (x2,y2)'ye ok; uçlar `cutStart` ve `cutEnd` kadar kısaltılır. */
+  private arrow(x1: number, y1: number, x2: number, y2: number, cutStart: number, cutEnd: number): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len <= cutStart + cutEnd + ARROW.head) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const sx = x1 + ux * cutStart;
+    const sy = y1 + uy * cutStart;
+    const ex = x2 - ux * cutEnd;
+    const ey = y2 - uy * cutEnd;
+    this.lines.line(sx, sy, ex, ey, ARROW.width, COLOR.white, ARROW.alpha);
+    for (const side of [-1, 1]) {
+      const c = Math.cos(ARROW.angle);
+      const sn = Math.sin(ARROW.angle) * side;
+      // Yönü geriye çevirip ±açı kadar döndür.
+      const hx = -(ux * c - uy * sn);
+      const hy = -(uy * c + ux * sn);
+      this.lines.line(ex, ey, ex + hx * ARROW.head, ey + hy * ARROW.head, ARROW.width, COLOR.white, ARROW.alpha);
+    }
   }
 
   private drawUnits(alpha: number, now: number): void {

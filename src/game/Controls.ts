@@ -27,8 +27,9 @@ const HOLD_MS = 450;
  * Dokunmatik kontroller (MVP planı §2.3):
  * - Kendi binandan sürükle, hedefte bırak: seçili yüzde yola çıkar.
  * - Sürüklerken üstünden geçtiğin kendi binaların da kaynak olur (çoklu seçim).
- * - İki parmak: birinci parmak kaynakları tutarken ikinci parmakla hedefe dokun; seçim
- *   kalır, başka hedeflere de dokunulabilir. Birinci parmak kalkınca ayrıca gönderim olmaz.
+ * - İki parmak: birinci parmak kaynakları tutarken ikinci parmakla hedefe bas. Basılıyken
+ *   kaynaklardan hedefe ok çıkar; ikinci parmak kalkınca altındaki binaya gönderilir.
+ *   Seçim kalır, başka hedeflere de basılabilir. Birinci parmak kalkınca ayrıca gönderim olmaz.
  * - Yüzde düğmeleri başka parmakla her an değişir; gönderim o anki yüzdeyle yapılır.
  * - Kısa dokunuş: kendi binanda menü; başka binada bilgi.
  * - Basılı tut: bilgi (seçim bozulmaz; parmağı kaydırınca sürüklemeye döner).
@@ -47,6 +48,10 @@ export class Controls implements SelectionState {
   private primary = -1;
   /** İkinci parmakla en az bir gönderim yapıldı: birinci parmak kalkınca gönderilmez. */
   private sentByTap = false;
+  /** Hedef gösteren ikinci parmağın kimliği; yoksa -1. */
+  private aim = -1;
+  /** Birinci parmak, ikinci parmak hâlâ basılıyken kalktı: ikinci parmak kalkınca hareket biter. */
+  private primaryReleased = false;
   private start: Building | null = null;
   private startX = 0;
   private startY = 0;
@@ -76,7 +81,7 @@ export class Controls implements SelectionState {
   private onDown(p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void {
     if (over.length > 0 || this.world.over) return; // arayüz düğmesine basıldı
     if (this.active) {
-      this.secondTap(p);
+      if (this.aim < 0) this.startAim(p);
       return;
     }
     this.reset();
@@ -96,23 +101,47 @@ export class Controls implements SelectionState {
     }
   }
 
-  /** Birinci parmak basılıyken başka bir parmağın dokunuşu: kaynaklardan bu binaya gönder. */
-  private secondTap(p: Phaser.Input.Pointer): void {
-    const target = this.buildingAt(p.worldX, p.worldY);
-    if (!target) return;
-    const from = [...this.sources].filter((id) => id !== target.id);
-    if (from.length === 0) return;
+  /** Birinci parmak basılıyken ikinci parmak: kaynaklardan parmağın altına ok gösterir. */
+  private startAim(p: Phaser.Input.Pointer): void {
+    if (this.sources.size === 0) return;
+    this.aim = p.id;
     this.holdTimer?.remove();
     if (this.held) {
       this.held = false;
       this.handlers.inspect(null);
     }
-    this.sentByTap = true;
-    this.handlers.send(from, target.id);
+    this.moveAim(p);
+  }
+
+  private moveAim(p: Phaser.Input.Pointer): void {
+    this.pointer = { x: p.worldX, y: p.worldY };
+    this.hover = this.buildingAt(p.worldX, p.worldY)?.id ?? null;
+  }
+
+  /** İkinci parmak kalktı: altındaki binaya gönder, oku birinci parmağa geri ver. */
+  private endAim(p: Phaser.Input.Pointer): void {
+    this.aim = -1;
+    const target = this.buildingAt(p.worldX, p.worldY);
+    const from = target ? [...this.sources].filter((id) => id !== target.id) : [];
+    if (target && from.length > 0) {
+      this.sentByTap = true;
+      this.handlers.send(from, target.id);
+    }
+    if (this.primaryReleased) {
+      this.reset();
+      return;
+    }
+    this.pointer = this.moved ? { x: this.lastX, y: this.lastY } : null;
+    this.hover = this.moved ? (this.buildingAt(this.lastX, this.lastY)?.id ?? null) : null;
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
-    if (!this.active || p.id !== this.primary) return;
+    if (!this.active) return;
+    if (p.id === this.aim) {
+      this.moveAim(p);
+      return;
+    }
+    if (p.id !== this.primary || this.primaryReleased) return;
     const x = p.worldX;
     const y = p.worldY;
     if (!this.moved && (x - this.startX) ** 2 + (y - this.startY) ** 2 > DRAG_SLOP * DRAG_SLOP) {
@@ -124,21 +153,34 @@ export class Controls implements SelectionState {
       }
     }
     if (this.moved && this.sources.size > 0) {
-      this.pointer = { x, y };
       // Hızlı kaydırmada ara noktalar kaçmasın diye son konumdan bu konuma kadar bakılır.
       for (const b of this.world.buildings) {
         if (b.owner === this.you && !this.sources.has(b.id) && segmentDist2(b, this.lastX, this.lastY, x, y) <= PASS_RADIUS ** 2) {
           this.sources.add(b.id);
         }
       }
-      this.hover = this.buildingAt(x, y)?.id ?? null;
+      if (this.aim < 0) {
+        // İkinci parmak hedef gösterirken ok onda kalır.
+        this.pointer = { x, y };
+        this.hover = this.buildingAt(x, y)?.id ?? null;
+      }
     }
     this.lastX = x;
     this.lastY = y;
   }
 
   private onUp(p: Phaser.Input.Pointer): void {
-    if (!this.active || p.id !== this.primary) return;
+    if (!this.active) return;
+    if (p.id === this.aim) {
+      this.endAim(p);
+      return;
+    }
+    if (p.id !== this.primary) return;
+    if (this.aim >= 0) {
+      this.primaryReleased = true; // gönderim ikinci parmak kalkınca yapılır
+      this.holdTimer?.remove();
+      return;
+    }
     const { held, moved, start } = this;
     const sources = [...this.sources];
     this.holdTimer?.remove();
@@ -166,6 +208,8 @@ export class Controls implements SelectionState {
     this.active = false;
     this.primary = -1;
     this.sentByTap = false;
+    this.aim = -1;
+    this.primaryReleased = false;
     this.moved = false;
     this.held = false;
     this.start = null;

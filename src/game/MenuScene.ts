@@ -11,7 +11,13 @@ import { PanelButton, textStyle } from './ui.ts';
 /** Maç sahnesine giden veri. */
 export interface MatchStart {
   readonly bot: PresetName;
+  /** Performans testi (başlığa art arda 5 dokunuş ya da ?stress). */
+  readonly stress?: boolean;
 }
+
+/** Başlığa bu kadar art arda dokunuş performans testini açar; dokunuşlar arası en çok TAP_GAP ms. */
+const SECRET_TAPS = 5;
+const TAP_GAP = 700;
 
 const BOTS: ReadonlyArray<{ preset: PresetName; label: string }> = [
   { preset: 'ekonomist', label: 'Ekonomist' },
@@ -37,7 +43,18 @@ export class MenuScene extends Phaser.Scene {
     const cx = VIEW.w / 2;
 
     this.decorate();
-    this.add.text(cx, 150, 'BigWars', textStyle(110, '#ffd23f')).setOrigin(0.5).setDepth(DEPTH.hud);
+    let taps = 0;
+    let lastTap = -Infinity;
+    this.add
+      .text(cx, 150, 'BigWars', textStyle(110, '#ffd23f'))
+      .setOrigin(0.5)
+      .setDepth(DEPTH.hud)
+      .setInteractive()
+      .on('pointerdown', () => {
+        taps = this.time.now - lastTap <= TAP_GAP ? taps + 1 : 1;
+        lastTap = this.time.now;
+        if (taps >= SECRET_TAPS) this.scene.start('game', { bot: this.bot, stress: true } satisfies MatchStart);
+      });
     this.add.text(cx, 232, 'Köyleri al, orduyu büyüt, rakibi sil.', textStyle(24, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
 
     new PanelButton(this, cx, 350, 340, 84, 'Oyna', COLOR.you, DEPTH.hud, () => this.play());

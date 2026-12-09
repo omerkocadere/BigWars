@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FrameRecorder, percentile, summarize } from './perf.ts';
+import { FrameRecorder, percentile, summarize } from '../render/perf.ts';
 import { buildSuite, DEFAULT_PARAMS, readParams } from './params.ts';
 import { mulberry32 } from '../core/rng.ts';
 import { insertionSortBy } from './sort.ts';

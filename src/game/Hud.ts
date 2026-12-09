@@ -175,8 +175,8 @@ export class Hud {
 
   /** Alt köşeler: senin (sol) ve rakibin (sağ) savunma, saldırı, hız çarpanları (moral × demirhane). */
   private updateStats(): void {
-    this.setText(this.stats, `Sen   ${this.statLine(this.you)}`);
-    this.setText(this.enemyStats, `${this.statLine(this.enemy)}   Rakip`);
+    this.setText(this.stats, this.statLine(this.you));
+    this.setText(this.enemyStats, this.statLine(this.enemy));
   }
 
   private statLine(player: PlayerId): string {

@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { ATLAS, FONT, UNIT_FRAMES, UNIT_H, UNIT_W, buildAtlas } from './atlas.ts';
 import type { BenchParams } from './params.ts';
-import { FrameRecorder, type FrameSummary } from './perf.ts';
+import { FrameRecorder, fpsVerdict as verdict, type FrameSummary } from '../render/perf.ts';
 import { mulberry32 } from '../core/rng.ts';
 import { insertionSortBy } from './sort.ts';
 import { UnitBlitter } from '../render/UnitBlitter.ts';
@@ -496,12 +496,6 @@ function describe(p: BenchParams): string {
   if (!p.anim) parts.push('animasyon kapalı');
   if (p.mode === 'image') parts.push('Image nesneleri');
   return parts.join(' · ');
-}
-
-function verdict(fps: number): string {
-  if (fps >= 57) return '60 hedefi ✓';
-  if (fps >= 29) return '30 hedefi ✓';
-  return 'hedef altı ✗';
 }
 
 function resultLine(i: number, r: BenchResult): string {

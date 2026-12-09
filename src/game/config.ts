@@ -11,8 +11,10 @@ export interface GameConfig {
   readonly seed: number;
   /** Gösteri: senin yerine de bot oynar (?demo=saldirgan). İzlemek ve ölçmek için. */
   readonly demo: PresetName | null;
-  /** Ana menüyü atla, maç hemen başlasın (?play ya da ?demo). Test ve ölçüm için. */
+  /** Ana menüyü atla, maç hemen başlasın (?play, ?demo ya da ?stress). Test ve ölçüm için. */
   readonly skipMenu: boolean;
+  /** Performans testi: ~1000 asker yürür, 30 sn ölçülür (?stress). */
+  readonly stress: boolean;
 }
 
 export function readGameConfig(search: string): GameConfig {
@@ -28,6 +30,7 @@ export function readGameConfig(search: string): GameConfig {
     thinkEvery: Number.isInteger(think) && think >= 1 && think <= 200 ? think : 20,
     seed: q.has('seed') && Number.isInteger(seed) ? seed : Math.floor(Math.random() * 2 ** 31),
     demo: demo === null ? null : isPresetName(demo) ? demo : 'saldirgan',
-    skipMenu: q.has('play') || demo !== null,
+    skipMenu: q.has('play') || q.has('stress') || demo !== null,
+    stress: q.has('stress'),
   };
 }
