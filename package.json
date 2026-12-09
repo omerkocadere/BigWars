@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "botmatch": "node src/tools/botmatch.ts"
+    "botmatch": "node src/tools/botmatch.ts",
+    "server": "node src/server/main.ts"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.1",

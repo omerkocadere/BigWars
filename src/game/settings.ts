@@ -1,5 +1,5 @@
-/** Cihazda kalan küçük ayarlar (seçilen rakip ve maç türü, kılavuz görüldü mü). Depolama yoksa sessizce geçer. */
-type SettingKey = 'bot' | 'mode' | 'guideSeen';
+/** Cihazda kalan küçük ayarlar (seçilen rakip ve maç türü, kılavuz görüldü mü, sunucu adresi). Depolama yoksa sessizce geçer. */
+type SettingKey = 'bot' | 'mode' | 'guideSeen' | 'server';
 
 const PREFIX = 'bigwars.';
 

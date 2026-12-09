@@ -5,6 +5,7 @@ import { buildSuite } from './bench/params.ts';
 import { readGameConfig } from './game/config.ts';
 import { GameScene } from './game/GameScene.ts';
 import { MenuScene } from './game/MenuScene.ts';
+import { OnlineScene } from './game/OnlineScene.ts';
 import { COLOR } from './game/palette.ts';
 
 // Varsayılan: ana menü. ?play ya da ?demo maçı hemen açar; ?bench Faz 0 performans testidir.
@@ -12,11 +13,14 @@ const search = location.search;
 const config = readGameConfig(search);
 const menu = new MenuScene(config);
 const game = new GameScene(config);
+const online = new OnlineScene();
 const scene = new URLSearchParams(search).has('bench')
   ? new BenchScene(buildSuite(search))
   : config.skipMenu
-    ? [game, menu]
-    : [menu, game];
+    ? [game, menu, online]
+    : new URLSearchParams(search).has('online')
+      ? [online, menu, game]
+      : [menu, game, online];
 
 new Phaser.Game({
   type: Phaser.AUTO,

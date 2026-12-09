@@ -9,6 +9,8 @@ import { DEPTH, VIEW } from './layout.ts';
 import { Overlay, RoundButton, textStyle } from './ui.ts';
 
 export interface HudHandlers {
+  /** Çevrimiçi maç: duraklatma yok, "yeniden başla" lobiye döner. */
+  readonly online?: boolean;
   command(cmd: Command): void;
   /** Sol üstteki menü düğmesi. */
   pause(): void;
@@ -338,16 +340,32 @@ export class Hud {
     this.closeInfo();
     const o = new Overlay(this.scene);
     const cx = W / 2;
-    o.text(cx, 150, 'Duraklatıldı', textStyle(56, '#ffd23f'));
-    const item = (i: number, label: string, color: number, act: () => void) =>
+    const online = this.handlers.online === true;
+    o.text(cx, 150, online ? 'Menü' : 'Duraklatıldı', textStyle(56, '#ffd23f'));
+    if (online) o.text(cx, 204, 'Çevrimiçi maç durmaz.', textStyle(20, CSS.dim));
+    const items: Array<[string, number, () => void]> = [
+      ['Devam et', COLOR.you, () => this.handlers.resume()],
+      ...(online ? [] : [['Yeniden başla', COLOR.panel, () => this.handlers.restart()] as [string, number, () => void]]),
+      ['Nasıl oynanır', COLOR.panel, () => showGuide(this.scene, 'Geri', () => this.showPause())],
+      [online ? 'Maçtan çık' : 'Ana menü', COLOR.panel, () => this.handlers.mainMenu()],
+    ];
+    items.forEach(([label, color, act], i) =>
       o.button(cx, 260 + i * 92, 360, 68, label, color, () => {
         o.destroy();
         act();
-      });
-    item(0, 'Devam et', COLOR.you, () => this.handlers.resume());
-    item(1, 'Yeniden başla', COLOR.panel, () => this.handlers.restart());
-    item(2, 'Nasıl oynanır', COLOR.panel, () => showGuide(this.scene, 'Geri', () => this.showPause()));
-    item(3, 'Ana menü', COLOR.panel, () => this.handlers.mainMenu());
+      }),
+    );
+  }
+
+  /** Kapanmayan uyarı (bağlantı koptu, eşitleme bozuldu): ana menüye döner. */
+  showNotice(title: string, body: string): void {
+    this.closeMenu();
+    this.closeInfo();
+    const o = new Overlay(this.scene, 0.7);
+    const cx = W / 2;
+    o.text(cx, H / 2 - 90, title, textStyle(52, '#ffd23f'));
+    o.text(cx, H / 2 - 20, body, { ...textStyle(22, CSS.dim), wordWrap: { width: 900 } });
+    o.button(cx, H / 2 + 80, 320, 64, 'Ana menü', COLOR.you, () => this.handlers.mainMenu());
   }
 
   /** Maç sonu. Takım maçında takımın kazanıp kazanmadığı yazılır. */
@@ -361,7 +379,7 @@ export class Hud {
     const s = Math.floor(this.world.tick / this.world.rules.ticksPerSecond);
     o.text(cx, H / 2 - 110, title, textStyle(72, result === 'won' ? '#ffd23f' : CSS.text));
     o.text(cx, H / 2 - 40, `Süre ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, textStyle(22, CSS.dim));
-    o.button(cx, H / 2 + 50, 320, 68, 'Tekrar oyna', COLOR.you, () => this.handlers.restart());
+    o.button(cx, H / 2 + 50, 320, 68, this.handlers.online ? 'Yeni maç' : 'Tekrar oyna', COLOR.you, () => this.handlers.restart());
     o.button(cx, H / 2 + 142, 320, 60, 'Ana menü', COLOR.panel, () => this.handlers.mainMenu());
   }
 
@@ -375,7 +393,7 @@ export class Hud {
     const note = this.world.teamGame ? 'Takım arkadaşın savaşıyor.' : 'Maç diğerleri arasında sürüyor.';
     o.text(cx, H / 2 - 50, note, textStyle(22, CSS.dim));
     o.button(cx, H / 2 + 30, 320, 64, 'İzle', COLOR.you, () => o.destroy());
-    o.button(cx, H / 2 + 112, 320, 60, 'Tekrar oyna', COLOR.panel, () => this.handlers.restart());
+    o.button(cx, H / 2 + 112, 320, 60, this.handlers.online ? 'Yeni maç' : 'Tekrar oyna', COLOR.panel, () => this.handlers.restart());
     o.button(cx, H / 2 + 190, 320, 60, 'Ana menü', COLOR.panel, () => this.handlers.mainMenu());
   }
 

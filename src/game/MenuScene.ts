@@ -85,7 +85,8 @@ export class MenuScene extends Phaser.Scene {
     }));
     this.pickBot(this.bot);
 
-    new PanelButton(this, cx, 618, 340, 56, 'Nasıl oynanır', COLOR.panel, DEPTH.hud, () =>
+    new PanelButton(this, cx - 180, 618, 330, 56, 'Çevrimiçi', COLOR.panel, DEPTH.hud, () => this.scene.start('online'));
+    new PanelButton(this, cx + 180, 618, 330, 56, 'Nasıl oynanır', COLOR.panel, DEPTH.hud, () =>
       showGuide(this, 'Tamam', () => {}),
     );
   }

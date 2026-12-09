@@ -372,6 +372,24 @@ Oyunun adı: **BigWars** (9 Ara 2026). Tema bu ada uyacak şekilde seçilecek.
      hissedilmez.
    - **Bağlantı:** kopunca maça geri dönülebilir.
    - **Sıra:** önce arkadaşla oda kodu, sonra eşleştirme, dereceli maç ve sıralama.
+
+   **Durum (10 Ara 2026): oda koduyla arkadaş maçı çalışıyor (yerelde).**
+   - **Sunucu:** `npm run server`, ek paket yok (`src/server/`). 4 haneli oda kodu; 1v1, 3
+     kişi, 4 kişi, 2v2. Boş yerlere bot oturur.
+   - **Yöntem (lockstep):** sunucu komutları toplar, her 100 ms bir tur yayınlar. Her cihaz
+     maçı kendisi hesaplar; turdaki komutlar herkeste aynı adımda uygulanır.
+   - **Hile ve hata:** başkası adına komut verilemez (sunucu oyuncuyu düzeltir). Cihazlar
+     her 5 sn durum özeti yollar; özetler tutmazsa maç "eşitlenemedi" diye biter.
+     - Sunucu maçı kendisi hesaplamıyor; özet tutmayınca kimin hileli olduğunu bilemez.
+       Gerekirse çekirdek sunucuda da koşabilir (saf TypeScript).
+   - **Ayrılan ya da kopan oyuncu:** yerine herkeste aynı turda bot geçer. Geri dönme yok.
+   - **Test:** iletiler, çerçeveler, iki istemcinin aynı sonucu bulması, ayrılma ve özet
+     uyuşmazlığı (`src/server/online.test.ts`). Tarayıcıda iki sekmeyle 2v2 denendi.
+   - **Yayına almadan önce:**
+     - Sunucu bir makinede barınmalı ve TLS (`wss://`) ile açılmalı. Android uygulaması
+       `https` içinde çalışır; düz `ws://` engellenir.
+     - Uygulamanın varsayılan sunucu adresi o adrese çevrilmeli. Şimdilik ekrandaki
+       "Sunucu adresi" ile girilir.
 2. **Yayın (soft launch):** PvP ile birlikte, birkaç ülkede mağaza sayfası. 1., 7. ve 30.
    gün geri dönme oranı ölçülür.
 3. **Kahramanlar ve aktif yetenekler:** enerji sistemi (500 / +2.5 sn), kendi kahramanlarımız
