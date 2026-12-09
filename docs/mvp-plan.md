@@ -1,0 +1,285 @@
+# OmerWars — MVP Planı (v1)
+
+Tarih: 9 Aralık 2026 · Durum: taslak, onay bekliyor · Dayanak: [mw2-analiz.md](mw2-analiz.md)
+
+---
+
+## 1. MVP nedir?
+
+**Tek cümle:** Telefonda, yapay zekâya karşı 1'e 1 oynanan, 3–5 dakikalık bina ele geçirme
+strateji oyunu. Hiç yetenek yok; kazananı sadece asker yönetimi belirler.
+
+| MVP'de VAR | MVP'de YOK (sonraki fazlara) |
+|---|---|
+| Köy (üretim), kule (savunma), demirhane (küresel güç) | Aktif yetenekler (kahraman yetenekleri) |
+| Yükseltme ve dönüşüm (bedeli askerle ödenir) | Pasif yetenekler, artefaktlar |
+| Savaş formülü, ele geçirince seviye düşmesi | Enerji (yalnızca yetenekler için vardı) |
+| **Moral** (yetenek değil, çekirdek kural; geri dönüş mekanizması) | Kahramanlar |
+| Küresel nüfus tavanı, nötr binalar, kuleler | Çok oyunculu (PvP), dereceli, sıralama |
+| Yapay zekâ: 3 zorluk | Domination, Tepenin Kralı, 2v2, 3–4 kişilik |
+| 5 harita, kısa ve atlanabilir öğretici | Kampanya, mağaza, para, sandık, reklam |
+| Android sürümü | iOS (Mac gerektirir; MVP sonrası) |
+
+**Denge:** MW2'nin sayıları, pasifsiz hâliyle (analiz §11, "Denge kararı").
+
+**MVP'nin cevaplaması gereken tek soru:** *Bu oyun eğlenceli mi?* Ölçüt: test oyuncuları
+maç bitince "bir tane daha" diyor mu, kontroller telefonda rahat mı?
+
+---
+
+## 2. Beyin fırtınası
+
+### 2.1 Temel mimari kararları
+
+1. **Önce simülasyon, sonra görüntü.** Oyunun kuralları ekrandan bağımsız, saf bir kod
+   katmanı ("çekirdek") olur. Ekran sadece çekirdeği çizer.
+   - Kuralları ekransız test edebiliriz (MW2 sayılarıyla birebir mi?).
+   - Botları birbirine karşı binlerce kez oynatıp harita dengesini ölçebiliriz.
+   - İleride PvP sunucusu aynı çekirdeği kullanır; tekrar izleme (replay) bedavaya gelir.
+2. **Deterministik, sabit adımlı simülasyon.** Örn. saniyede 20 adım ve tam sayı veya
+   sabit noktalı matematik. Aynı başlangıç ve aynı komutlar her zaman aynı sonucu verir.
+   PvP ve tekrar izleme için şart; sonradan eklemek çok zor, baştan yapılmalı.
+3. **Tüm sayılar tek bir denge dosyasında** (`balance.json`). Köy, kule, demirhane tabloları,
+   moral puanları ve hızlar burada durur; kodda sabit sayı olmaz. Ayar yapmak için kod
+   değişmez.
+4. **Askerler sıra sıra simüle edilir, tek tek çizilir.** Çekirdek "8'lik sıra" grubunu takip
+   eder (konum, sayı, sahip). Ekranda her asker ayrı görünür. Böylece binlerce asker ucuza
+   gelir.
+5. **Haritalar veri dosyasıdır** (JSON): binalar (tür, seviye, sahip, asker, konum), engeller.
+   Haritalar basit bir editörle yapılır, koda gömülmez.
+6. **MW2'nin şikayet edilen yerlerinden baştan kaçın:**
+   - Öğretici kısa ve atlanabilir.
+   - Sen her maçta aynı renktesin (örn. hep mavi).
+   - Renkler renk körlüğüne uygun.
+   - Parayla güç yok.
+
+### 2.2 Motor seçimi (öneri)
+
+| | Unity (C#) | Godot (GDScript/C#) | **TypeScript + Phaser + Capacitor** |
+|---|---|---|---|
+| Mobil performans | Çok iyi | İyi | İyi (2D için yeterli; düşük uç Android'de test şart) |
+| Geliştirme hızı | Orta (ağır editör) | İyi | **En hızlı** (tarayıcıda anında dene) |
+| Benim test edebilmem | Zor (editör gerekir) | Orta | **Kolay**: tarayıcıda açıp kendim oynayıp ölçebilirim |
+| Ekransız çekirdek + bot testleri | Mümkün | Mümkün | **Doğal** (Node'da aynı kod çalışır) |
+| İleride PvP sunucusu | Ayrı sunucu kodu | Ayrı sunucu kodu | **Aynı çekirdek** sunucuda da çalışır |
+| Reklam/IAP eklentileri | En olgun | Zayıf | Yeterli (Capacitor eklentileri) |
+| Maliyet | Ücretsiz katman, lisans koşulları | Ücretsiz, açık kaynak | Ücretsiz, açık kaynak |
+
+**Önerim: TypeScript + Phaser + Capacitor.** Oyun 2D, mantığı hafif. Darboğaz grafik değil,
+kurallar ve dengeyi doğru kurmak. Bu yığın en hızlı denemeyi, en kolay testi ve ileride
+PvP'ye en kısa yolu veriyor. Çekirdek motor bağımsız olduğu için gerekirse ileride ekran
+katmanı başka motora taşınabilir.
+
+### 2.3 Kontroller (mobil)
+
+- **Gönderme:** binadan hedefe parmakla sürükle → seçili yüzde yola çıkar.
+- **Yüzde seçici:** ekran kenarında %25 / 50 / 75 / 100.
+- **Çoklu seçim:** bir binadan başlayıp parmağı diğer binaların üstünden geçirerek seç,
+  hedefte bırak. MW2'deki üç parmak hareketine gerek kalmaz.
+- **Bina menüsü:** binaya dokun → halka menü: Yükselt (bedeli yazar) · Kuleye çevir (30) ·
+  Demirhaneye çevir (30) · Köye çevir (30).
+- **Bilgi:** binaya basılı tut → savunma %, kapasite, seviye.
+- "Yılan" tekniği (art arda %25 gönderme) kurallardan kendiliğinden çıkar; ayrıca kodlanmaz.
+
+### 2.4 Haritalar
+
+- 1v1, ayna simetrik, 10–20 bina. Her oyuncunun bir ana köyü var, ortada nötrler.
+- Her binadan her binaya gönderilebilir. Yollar engellerin etrafından önceden hesaplanır
+  (A*), harita yüklenirken bir kez.
+- Mesafe ölçeği: MW2'deki "90 birim/sn" bizim ekranda belirlenecek. Başlangıç hedefi:
+  haritanın bir ucundan öbür ucuna yürüme ~10 sn. Kule menzili de buna göre ayarlanır.
+  Gri kutu testinde ayarlanır.
+- Harita bölgeleri (hızlandırıcı, üretim artırıcı vb.) MVP'de yok.
+
+### 2.5 Yapay zekâ
+
+- **Mimari:** AIVERSE'teki stüdyo yapay zekâsından esinlenen bir **sıralayıcı**. Kod
+  kopyalanmaz. Her saniye her bina için olası hamleler puanlanır: savun, yükselt, takviye et,
+  saldır, dönüştür. En iyisi uygulanır.
+- **Gereken asker hesabı:**
+  savunan × (savunma / saldırı) + yoldaki kulelerin öldüreceği + hedefin yolda üreteceği.
+- **Zorluk ayarları:**
+  - tepki gecikmesi,
+  - hata payı,
+  - dakikadaki hamle sınırı,
+  - aynı anda tek yükseltme,
+  - en fazla hedef sayısı.
+- **Oyuncu hızına uyum:** botun komut sıklığı oyuncununkine yakın tutulur; ne çok hızlı ne
+  çok yavaş olur.
+- **Denge aracı:** bot bota karşı, ekransız, binlerce maç. Ayna haritada her iki taraf
+  %45–55 kazanmalı.
+
+### 2.6 Riskler
+
+| Risk | Etkisi | Önlem |
+|---|---|---|
+| Düşük uç Android'de akıcılık | Oyun takılır | Faz 2'de ucuz bir telefonda test; askerler toplu çizim (sprite batch) |
+| Kontroller telefonda zor | Oyuncu bırakır | Faz 2'de 5 kişiyle erken test; kontrol bir karar kapısı |
+| Yapay zekâ ya aptal ya haksız | Sıkıcı ya da sinir bozucu | Zorluk ayarları + bot-bot ölçüm + insan testi |
+| Kapsam şişmesi | MVP hiç bitmez | §1 tablosundaki "YOK" listesine dokunulmaz |
+| Mesafe ve hız ölçeği yanlış | Maç çok yavaş ya da çok hızlı | Denge dosyasından ayarlanır, kod değişmez |
+| MW2'ye fazla benzemek | Mağaza reddi, hukuki risk | Kendi isim, tema, görsel, harita, ses; sadece kurallar ve sayılar ortak |
+
+---
+
+## 3. Fazlar
+
+Her faz bir **çalışan çıktı** ile biter. "Bitti" ölçütü sağlanmadan sonraki faza geçilmez.
+
+### Faz 0 — Hazırlık ve kararlar
+**Amaç:** Temeli atmak.
+- **Kararlar:** motor (§2.2), önce Android. Tema Faz 5'e kadar bekleyebilir.
+- **Proje iskeleti:** çekirdek, ekran ve araçlar ayrı klasörlerde. Test altyapısı, git deposu.
+- **`balance.json`:** analizdeki tüm MW2 sayıları tek dosyada.
+- **Kural kitabı (`docs/kurallar.md`):** analizden süzülmüş, tartışmasız, MVP'ye ait kurallar.
+  Kodun "doğru"su bu belge olur.
+
+**Bitti:** boş proje tarayıcıda ve Android'de açılıyor; testler çalışıyor; kural kitabı ve
+denge dosyası onaylandı.
+
+### Faz 1 — Çekirdek simülasyon (ekransız)
+**Amaç:** Oyunun tüm kuralları, ekransız ve test edilmiş olarak.
+- **Binalar:**
+  - Köy, kule ve demirhane; seviyeler, kapasite, üretim.
+  - Yükseltme: bedel ve süre; yükseltme sırasında eski hızla üretim.
+  - Dönüşüm: 30 asker, 5 sn, 1. seviyeden başlar.
+- **Gönderme ve savaş:**
+  - Gönderme yüzdeleri, 8'lik sıralar, sıra aralığı, yol üzerinde yürüyüş, yolda savaş yok.
+  - Savaş: her sıra binaya girerken `ölen = (saldırı / savunma) × sıra`. Ele geçirince
+    seviye düşer, 1 sn içinde geri alınırsa düşmez.
+- **Kule:** menzil ve atış hızı, atış başına 1 ölü, yoldan geçenleri de vurur, nötr kule
+  herkesi vurur.
+- **Demirhane:** küresel çarpanlar, en fazla 4 sayılır.
+- **Moral:** puan kazanma/kaybetme, seviye geçiş bedelleri, hareketsizlik cezası, kısmi
+  güneş sayılmaz.
+- **Nüfus ve maç:** köy kapasitesi ve küresel tavan; kazanma ve kaybetme.
+- **Komut arayüzü:** gönder, yükselt, dönüştür. Bu arayüzü ileride oyuncu, bot ve ağ aynı
+  şekilde kullanır.
+- **Komut satırı aracı:** iki basit bot birbirine karşı maç oynar, sonucu yazar.
+
+**Bitti** (örnek testler):
+- 1. seviye köy 3 sn'de 1 asker üretiyor.
+- Moral 0, demirhane yok, 30 askerli 2. seviye köye 40 askerle saldırı: köy ele geçiyor,
+  içeride ~6 asker kalıyor, köy 1. seviyeye düşüyor.
+- Yükseltme sırasında üretim eski hızla sürüyor.
+- 5. demirhane bonus vermiyor; nüfus tavanında üretim duruyor; yarım güneş bonus vermiyor.
+- Aynı başlangıçla 1000 maç, 1000 aynı sonuç (determinizm).
+- 1000 bot maçı bir dakikadan kısa sürede bitiyor.
+
+### Faz 2 — Gri kutu prototip (oynanabilir)
+**Amaç:** "Eğlenceli mi?" sorusunu ilk kez telefonda test etmek. Görsel yok, sadece
+şekiller: daireler binalar, noktalar askerler.
+- **Ekran:** çekirdeği çizen katman. Bina sayıları, sıralar, kule atışları, ele geçirme anı.
+- **Kontroller:** §2.3'teki tüm kontroller.
+- **Arayüz:**
+  - Üst çubukta iki oyuncunun toplam askeri.
+  - Moral güneşleri.
+  - Savunma / saldırı / hız çubuğu.
+  - Bina menüsü.
+- **Yapay zekâ ve harita:** basit "açgözlü" bot; tek test haritası.
+- **Ayar:** mesafe ölçeği ilk kez burada belirlenir (maç 3–5 dk olacak şekilde).
+
+**Bitti:**
+- Ucuz bir Android telefonda 1000 asker ekrandayken akıcı.
+- Baştan sona bir maç oynanabiliyor.
+- 5 kişi denedi ve geri bildirimleri yazıldı.
+
+**Karar kapısı:** Kontroller ya da temel his kötüyse Faz 3'e geçilmez; önce düzeltilir.
+
+### Faz 3 — Yapay zekâ
+**Amaç:** Hem yeni başlayana hem iyi oyuncuya uygun rakip.
+- §2.5'teki sıralayıcı, gereken asker hesabı ve zorluk ayarları.
+- **3 zorluk:** Kolay (geç tepki, hata yapar), Orta, Zor (hızlı, hatasız, morali iyi kullanır).
+- **Kalıplar:** savunmada takviye, morali yüksek rakibe saldırmama, demirhane zamanlaması,
+  kuleli yollardan kaçınma.
+- **Denge aracı:** bot bota karşı binlerce maç, harita başına kazanma oranı raporu.
+
+**Bitti:**
+- Kolay botu yeni başlayan yeniyor; Zor bot yeni başlayanı yeniyor.
+- Ayna haritada bot-bot kazanma oranı her taraf için %45–55.
+
+### Faz 4 — İçerik: haritalar ve öğretici
+**Amaç:** Tekrar oynanabilirlik ve ilk izlenim.
+- **Harita editörü:** basit, tarayıcıda; bina koy, engel çiz, JSON kaydet.
+- **5 harita:** farklı karakterlerde.
+  - Küçük ve hızlı.
+  - Kuleli darboğaz.
+  - Ortada demirhane.
+  - Çok nötrlü.
+  - Geniş, uzun maç.
+- **Öğretici (en fazla 2 dakika, atlanabilir):**
+  - gönder → ele geçir
+  - yükselt
+  - kule
+  - demirhane
+  - moral
+- **Maç akışı ekranları:** maç sonu (kazandın/kaybettin, süre, asker istatistiği), harita ve
+  zorluk seçimi, basit ayarlar (ses, titreşim).
+
+**Bitti:** 5 harita denge aracından geçti; öğretici yeni bir kişiye denetildi.
+
+### Faz 5 — Tema, görsel ve ses
+**Amaç:** Oyuna kimliğini vermek.
+- **Tema kararı** (aday fikirler için §4).
+- **Görsel:**
+  - Sanat yönü: renk paleti, sabit oyuncu renkleri, renk körü kontrolü.
+  - Bina ve asker çizimleri, animasyonlar.
+  - Ele geçirme, yükseltme ve kule atışı efektleri.
+- **Ses:** müzik, efekt sesleri, titreşim.
+- **Arayüz:** cilalama, yazı tipleri, Türkçe ve İngilizce metin.
+
+**Bitti:**
+- Tüm gri kutular yerini gerçek görsele bıraktı.
+- Ucuz telefonda hâlâ akıcı.
+
+### Faz 6 — Mobil sürüm ve kapalı beta (MVP'nin sonu)
+**Amaç:** Gerçek oyuncularla gerçek telefonlarda doğrulamak.
+- **Sürüm:**
+  - Capacitor ile Android paketi.
+  - Kayıt sistemi: hangi haritalar ve zorluklar kazanıldı.
+  - Çökme raporlama.
+  - Gizliliğe saygılı temel ölçümler: maç süresi, kazanma oranı, terk etme anı.
+- **Cihaz testi:** 3 cihaz (düşük, orta, yüksek); pil ve ısınma kontrolü.
+- **Kapalı beta:** 10–20 kişi (Play Store dahili test kanalı), geri bildirim formu, denge
+  ayarları.
+
+**Bitti:**
+- Çökme yok; orta telefonda 60 fps.
+- Ortalama maç süresi 3–5 dk.
+- Beta oyuncularının çoğu birden fazla maç oynuyor.
+
+---
+
+## 4. Tema fikirleri (Faz 5'e kadar karar verilebilir)
+
+Kural: mantar değil, MW2'ye benzemeyen, kendi karakteri olan bir dünya.
+
+| Fikir | Üretim binası | Kule | Güç binası | Not |
+|---|---|---|---|---|
+| Karınca kolonileri | Yuva | Asker karınca tepesi | Kraliçe odası | Sürü hissi çok doğal |
+| Arılar ve eşek arıları | Kovan | İğneli gözcü | Bal deposu | Sevimli, renkli |
+| Oyuncak askerler | Oyuncak kutusu | Mandal top | Pil istasyonu | Çocuk odası haritaları |
+| Mutfak savaşı | Fırın | Biber kulesi | Baharat dolabı | Komik, yemek temalı |
+
+Çalışma adı: **OmerWars**.
+
+---
+
+## 5. MVP sonrası yol haritası (sıra değişebilir)
+
+1. **Yayın (soft launch):** birkaç ülkede mağaza sayfası; 1., 7. ve 30. gün geri dönme
+   ölçümü.
+2. **Kahramanlar ve aktif yetenekler:** enerji sistemi (500 / +2.5 sn), kendi kahramanlarımız
+   ve kendi yeteneklerimiz.
+3. **Kampanya:** mekanikleri kademeli öğreten bölümler.
+4. **Çok oyunculu (PvP):** aynı çekirdekle sunucu; önce arkadaşla, sonra eşleştirme.
+5. **Modlar:** Domination, Tepenin Kralı, 2v2, 3–4 kişilik.
+6. **Gelir:** parayla güç olmadan; kozmetik, isteğe bağlı ödüllü reklam.
+
+---
+
+## 6. Şimdi gereken kararlar
+
+1. **Motor:** TypeScript + Phaser + Capacitor (öneri). Onay ya da başka tercih.
+2. **Platform:** Önce Android. iOS, MVP sonrası Mac ile.
+3. **Tema:** Şimdi seçmek şart değil; Faz 5'te seçilebilir.
