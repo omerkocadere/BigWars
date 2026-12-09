@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { MAPS } from '../content/maps/index.ts';
+import { World } from '../core/world.ts';
+import { runMatch, type MatchOptions } from './match.ts';
+import { PRESETS, simpleBot } from './SimpleBot.ts';
+
+const map = MAPS['duel-01'];
+const duel = (seed: number, extra: Partial<MatchOptions> = {}): MatchOptions => ({
+  map,
+  bots: [simpleBot(PRESETS.saldirgan), simpleBot(PRESETS.ekonomist)],
+  seed,
+  ...extra,
+});
+
+describe('duel-01 haritası', () => {
+  it('geçerli ve x ekseninde ayna simetrik', () => {
+    expect(() => new World(map)).not.toThrow();
+    const key = (b: (typeof map.buildings)[number], x: number, owner: number) =>
+      `${b.type}/${b.level}/${owner}/${b.units}/${x}/${b.y}`;
+    const swap = (o: number) => (o === 0 ? 0 : 3 - o);
+    const left = map.buildings.map((b) => key(b, b.x, b.owner)).sort();
+    const mirrored = map.buildings.map((b) => key(b, map.width - b.x, swap(b.owner))).sort();
+    expect(mirrored).toEqual(left);
+  });
+});
+
+describe('bot maçı', () => {
+  it('aynı tohum aynı maçı veriyor', () => {
+    const a = runMatch(duel(7));
+    const b = runMatch(duel(7));
+    expect(b).toEqual(a);
+    expect(runMatch(duel(8)).hash).not.toBe(a.hash);
+  });
+
+  it('botlar geçersiz komut vermiyor ve maçlar süre dolmadan bitiyor', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const r = runMatch(duel(seed));
+      expect(r.rejected).toBe(0);
+      expect(r.reason).toBe('elimination');
+      expect(r.winner).not.toBeNull();
+      expect(r.units[r.winner === 1 ? 2 : 1]).toBe(0);
+    }
+  });
+
+  it('süre dolunca en çok askeri olan kazanıyor', () => {
+    const r = runMatch(duel(3, { maxSeconds: 20 }));
+    expect(r.reason).toBe('time');
+    expect(r.ticks).toBe(400);
+    const best = r.units[1] > r.units[2] ? 1 : r.units[2] > r.units[1] ? 2 : null;
+    expect(r.winner).toBe(best);
+  });
+
+  it('bot sayısı haritaya uymazsa hata veriyor', () => {
+    expect(() => runMatch(duel(1, { bots: [simpleBot(PRESETS.saldirgan)] }))).toThrow(/2 oyunculu/);
+  });
+});

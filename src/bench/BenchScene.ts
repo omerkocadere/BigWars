@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { ATLAS, FONT, UNIT_FRAMES, UNIT_H, UNIT_W, buildAtlas } from './atlas.ts';
 import type { BenchParams } from './params.ts';
 import { FrameRecorder, type FrameSummary } from './perf.ts';
-import { mulberry32 } from './rng.ts';
+import { mulberry32 } from '../core/rng.ts';
 import { insertionSortBy } from './sort.ts';
 import { UnitBlitter } from './UnitBlitter.ts';
 

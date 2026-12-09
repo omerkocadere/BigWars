@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'vitest';
+import { compileRules, DEFAULT_BALANCE } from './rules.ts';
+import type { BuildingType, GameEvent, MapBuilding, MapData } from './types.ts';
+import { World } from './world.ts';
+
+// Testlerin ortak yardımcıları. Kural numaraları: docs/kurallar.md
+const rules = compileRules();
+const b = (type: BuildingType, level: number, owner: number, units: number, x: number, y: number): MapBuilding => ({
+  type,
+  level,
+  owner,
+  units,
+  x,
+  y,
+});
+/** Oyuncu 2 için uzak köşede, hiçbir yola değmeyen bir köy ekler (harita doğrulaması için). */
+const P2_CORNER = b('village', 1, 2, 0, 1270, 710);
+const world = (buildings: MapBuilding[], recordEvents = false) => {
+  const map: MapData = { name: 'test', width: 1280, height: 720, players: 2, buildings };
+  return new World(map, rules, { recordEvents });
+};
+const steps = (w: World, n: number, onStep?: (events: GameEvent[]) => void) => {
+  for (let i = 0; i < n; i++) {
+    w.step();
+    onStep?.(w.events);
+  }
+};
+/** Tüm gönderimler ve yoldaki sıralar bitene kadar ilerler. */
+const settle = (w: World, limit = 5000) => {
+  for (let i = 0; i < limit && (w.dispatches.length > 0 || w.rows.length > 0); i++) w.step();
+  expect(w.dispatches.length + w.rows.length).toBe(0);
+};
+
+describe('denge dosyası', () => {
+  it('geçerli ve adım birimine doğru çevriliyor', () => {
+    expect(rules.ticksPerSecond).toBe(20);
+    expect(rules.village.levels.map((l) => l.productionTicks)).toEqual([60, 30, 20, 15, 12]);
+    expect(rules.conversionTicks).toBe(100);
+    expect(rules.morale.maxPoints).toBe(15500);
+  });
+
+  it('bozuk denge dosyasını reddediyor', () => {
+    const broken = structuredClone(DEFAULT_BALANCE);
+    broken.morale.levels[2].threshold = 100;
+    expect(() => compileRules(broken)).toThrow(/artan/);
+  });
+});
+
+describe('üretim ve nüfus (K3)', () => {
+  it('1. seviye köy 3 sn\'de 1 asker üretiyor', () => {
+    const w = world([b('village', 1, 1, 0, 100, 100), P2_CORNER]);
+    steps(w, 59);
+    expect(w.buildings[0].units).toBe(0);
+    steps(w, 1);
+    expect(w.buildings[0].units).toBe(1);
+    steps(w, 60);
+    expect(w.buildings[0].units).toBe(2);
+  });
+
+  it('köy kendi kapasitesinde üretmiyor', () => {
+    const w = world([b('village', 1, 1, 20, 100, 100), P2_CORNER]);
+    steps(w, 300);
+    expect(w.buildings[0].units).toBe(20);
+  });
+
+  it('küresel tavanda hiçbir köy üretmiyor', () => {
+    // Köy 15 + kule 5 = 20 = tek köyün kapasitesi.
+    const w = world([b('village', 1, 1, 15, 100, 100), b('tower', 1, 1, 5, 100, 300), P2_CORNER]);
+    steps(w, 300);
+    expect(w.buildings[0].units).toBe(15);
+    expect(w.totalUnits(1)).toBe(w.populationCap(1));
+  });
+
+  it('tarafsız köy üretmiyor', () => {
+    const w = world([b('village', 3, 0, 5, 600, 300), b('village', 1, 1, 0, 100, 100), P2_CORNER]);
+    steps(w, 400);
+    expect(w.buildings[0].units).toBe(5);
+  });
+});
+
+describe('yükseltme ve dönüşüm (K4)', () => {
+  it('yükseltme sırasında üretim eski hızla sürüyor, sayaç sıfırlanmıyor', () => {
+    const w = world([b('village', 1, 1, 10, 100, 100), P2_CORNER]);
+    steps(w, 30); // sayaç 30/60
+    expect(w.command({ kind: 'upgrade', player: 1, building: 0 })).toEqual({ ok: true });
+    expect(w.buildings[0].units).toBe(5);
+    steps(w, 30); // sayaç 60 → eski hızla (3 sn) üretim
+    expect(w.buildings[0].units).toBe(6);
+    expect(w.buildings[0].level).toBe(1);
+    steps(w, 60);
+    expect(w.buildings[0].units).toBe(7);
+    steps(w, 10); // 5 sn doldu → 2. seviye
+    expect(w.buildings[0].level).toBe(2);
+    steps(w, 20); // yeni hız: 1.5 sn
+    expect(w.buildings[0].units).toBe(8);
+  });
+
+  it('dönüşüm 30 asker ve 5 sn sürüyor, yeni bina 1. seviye; bu sürede köy üretmiyor', () => {
+    const w = world([b('village', 3, 1, 40, 100, 100), P2_CORNER]);
+    expect(w.command({ kind: 'convert', player: 1, building: 0, to: 'tower' })).toEqual({ ok: true });
+    expect(w.buildings[0].units).toBe(10);
+    steps(w, 99);
+    expect(w.buildings[0].type).toBe('village');
+    expect(w.buildings[0].units).toBe(10);
+    steps(w, 1);
+    expect(w.buildings[0]).toMatchObject({ type: 'tower', level: 1, task: null });
+    expect(w.players[1].points).toBe(100); // kule Sv1 puanı (K9.4)
+  });
+
+  it('komut şartları denetleniyor', () => {
+    const w = world([
+      b('village', 1, 1, 4, 100, 100),
+      b('village', 4, 1, 50, 100, 300),
+      b('forge', 1, 1, 50, 100, 500),
+      b('village', 1, 2, 50, 1200, 600),
+    ]);
+    expect(w.command({ kind: 'upgrade', player: 1, building: 0 })).toEqual({ ok: false, error: 'not-enough-units' });
+    expect(w.command({ kind: 'upgrade', player: 1, building: 1 })).toEqual({ ok: false, error: 'max-level' });
+    expect(w.command({ kind: 'upgrade', player: 1, building: 2 })).toEqual({ ok: false, error: 'not-upgradable' });
+    expect(w.command({ kind: 'upgrade', player: 1, building: 3 })).toEqual({ ok: false, error: 'not-owner' });
+    expect(w.command({ kind: 'convert', player: 1, building: 1, to: 'village' })).toEqual({ ok: false, error: 'same-type' });
+    expect(w.command({ kind: 'convert', player: 1, building: 1, to: 'forge' })).toEqual({ ok: true });
+    expect(w.command({ kind: 'upgrade', player: 1, building: 1 })).toEqual({ ok: false, error: 'busy' });
+    expect(w.command({ kind: 'send', player: 1, from: [1], to: 1, percent: 50 })).toEqual({ ok: false, error: 'same-building' });
+    expect(w.command({ kind: 'send', player: 1, from: [1], to: 3, percent: 30 as 25 })).toEqual({ ok: false, error: 'bad-percent' });
+    expect(w.command({ kind: 'send', player: 0, from: [1], to: 3, percent: 50 })).toEqual({ ok: false, error: 'unknown-player' });
+    expect(w.log).toHaveLength(1);
+  });
+});
+
+describe('gönderme (K5)', () => {
+  it('askerler 8\'lik sıralarla, aralıklı çıkıyor', () => {
+    const w = world([b('tower', 1, 1, 20, 100, 360), b('tower', 1, 1, 0, 1100, 360), P2_CORNER], true);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    const departs: Array<{ tick: number; size: number }> = [];
+    steps(w, 40, (ev) => ev.forEach((e) => e.kind === 'depart' && departs.push({ tick: w.tick, size: e.size })));
+    expect(departs.map((d) => d.size)).toEqual([8, 8, 4]);
+    expect(departs[0].tick).toBe(1);
+    // Sıra aralığı = 20 birim / 4.5 birim/adım → 4-5 adım.
+    expect(departs[1].tick - departs[0].tick).toBeGreaterThanOrEqual(4);
+    expect(departs[1].tick - departs[0].tick).toBeLessThanOrEqual(5);
+    expect(w.buildings[0].units).toBe(0);
+  });
+
+  it('yüzde aşağı yuvarlanıyor; 0 çıkarsa 1 asker gidiyor', () => {
+    const w = world([b('tower', 1, 1, 35, 100, 360), b('tower', 1, 1, 3, 100, 100), b('tower', 1, 1, 0, 600, 360), P2_CORNER]);
+    w.command({ kind: 'send', player: 1, from: [0, 1], to: 2, percent: 25 });
+    expect(w.dispatches.map((d) => d.remaining)).toEqual([8, 1]); // 35×25% = 8.75 → 8; 3×25% = 0.75 → 1
+  });
+});
+
+describe('savaş (K6)', () => {
+  it('moral 0, demirhanesiz: 40 asker 30 askerli 2. seviye köyü alıyor, ~6 kalıyor, köy 1. seviyeye düşüyor', () => {
+    const w = world([b('tower', 1, 1, 40, 100, 360), b('village', 2, 0, 30, 400, 360), P2_CORNER]);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    settle(w);
+    const village = w.buildings[1];
+    expect(village.owner).toBe(1);
+    expect(village.level).toBe(1);
+    expect(village.units).toBeCloseTo(40 / 1.1 - 30, 5); // 6.36
+    // Moral: ilk 32 ölü puanı 0'da keser; son sırada +100 (tarafsız Sv2 köy) − 10 × (8 − 6.36).
+    // Her vuruşta 1e-6'ya yuvarlama yapıldığı için 1e-4 hassasiyet yeterli.
+    expect(w.players[1].points).toBeCloseTo(100 - 10 * (8 - (40 / 1.1 - 30)), 4);
+  });
+
+  it('kendi binasına giden asker takviye oluyor, kapasiteyi aşabiliyor', () => {
+    const w = world([b('tower', 1, 1, 30, 100, 360), b('village', 1, 1, 20, 400, 360), P2_CORNER]);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    settle(w);
+    expect(w.buildings[1].units).toBe(50);
+  });
+
+  it('1 sn içinde tekrar el değiştiren bina bir daha seviye düşmüyor (zincirleme)', () => {
+    // İki oyuncu eşit uzaklıktan aynı anda 3. seviye tarafsız köye saldırıyor.
+    const w = world([
+      b('tower', 1, 1, 40, 340, 360),
+      b('village', 3, 0, 1, 640, 360),
+      b('tower', 1, 2, 40, 940, 360),
+    ]);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    w.command({ kind: 'send', player: 2, from: [2], to: 1, percent: 100 });
+    let captures = 0;
+    const ww = w;
+    for (let i = 0; i < 400 && (ww.rows.length || ww.dispatches.length); i++) {
+      const before = ww.buildings[1].owner;
+      ww.step();
+      if (ww.buildings[1].owner !== before) captures++;
+    }
+    expect(captures).toBeGreaterThan(1);
+    expect(w.buildings[1].level).toBe(2); // yalnızca ilk ele geçirmede düştü
+  });
+
+  it('5. demirhane bonus vermiyor', () => {
+    const forges = (n: number) => Array.from({ length: n }, (_, i) => b('forge', 1, 1, 0, 100 + i * 60, 100));
+    const w4 = world([...forges(4), P2_CORNER]);
+    const w5 = world([...forges(5), P2_CORNER]);
+    const w1 = world([...forges(1), P2_CORNER]);
+    expect(w1.attackMultiplier(1)).toBe(1.5);
+    expect(w4.attackMultiplier(1)).toBe(2.0);
+    expect(w5.forgeCount(1)).toBe(4);
+    expect(w5.attackMultiplier(1)).toBe(2.0);
+    expect(w5.defenseMultiplier(w5.buildings[0])).toBe(1.5);
+  });
+
+  it('dönüşmekte olan demirhane sayılmıyor', () => {
+    const w = world([b('forge', 1, 1, 40, 100, 100), P2_CORNER]);
+    expect(w.attackMultiplier(1)).toBe(1.5);
+    w.command({ kind: 'convert', player: 1, building: 0, to: 'village' });
+    expect(w.attackMultiplier(1)).toBe(1);
+  });
+});
+
+describe('kule (K7)', () => {
+  /** Kaynağın hemen yanındaki kule, ilk adımdan itibaren sürekli hedef bulur. */
+  const towerMap = (towerOwner: number) => [
+    b('village', 5, 1, 100, 100, 360),
+    b('village', 1, 1, 0, 1180, 360),
+    b('tower', 1, towerOwner, 0, 200, 330),
+    ...(towerOwner === 2 ? [] : [P2_CORNER]),
+  ];
+
+  it('1. seviye kule saniyede 1.5 atış yapıyor, her atış 1 asker öldürüyor', () => {
+    const w = world(towerMap(2), true);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    let shots = 0;
+    steps(w, 100, (ev) => (shots += ev.filter((e) => e.kind === 'shot').length));
+    expect(shots).toBe(7); // 5 sn × 1.5 = 7.5 → 7
+    const killed = 100 - w.rows.reduce((s, r) => s + r.size, 0) - w.dispatches.reduce((s, d) => s + d.remaining, 0);
+    expect(killed).toBe(7);
+    expect(w.players[2].points).toBe(70); // öldürülen düşman başına +10
+  });
+
+  it('tarafsız kule herkese, sahipli kule yalnızca düşmana ateş ediyor', () => {
+    const neutral = world(towerMap(0), true);
+    const own = world(towerMap(1), true);
+    for (const w of [neutral, own]) w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    let neutralShots = 0;
+    let ownShots = 0;
+    steps(neutral, 60, (ev) => (neutralShots += ev.filter((e) => e.kind === 'shot').length));
+    steps(own, 60, (ev) => (ownShots += ev.filter((e) => e.kind === 'shot').length));
+    expect(neutralShots).toBeGreaterThan(0);
+    expect(ownShots).toBe(0);
+  });
+});
+
+describe('moral (K9)', () => {
+  it('kısmi güneş sayılmıyor', () => {
+    const w = world([b('village', 1, 1, 0, 100, 100), P2_CORNER]);
+    w.addPoints(1, 1499);
+    expect(w.players[1].level).toBe(1);
+    expect(w.defenseMultiplier(w.buildings[0])).toBe(1.25);
+    w.addPoints(1, 1);
+    expect(w.players[1].level).toBe(2);
+    expect(w.defenseMultiplier(w.buildings[0])).toBe(1.5);
+  });
+
+  it('puan 0 ile 15 500 arasında kalıyor; kayıp seviyeyi düşürüyor', () => {
+    const w = world([b('village', 1, 1, 0, 100, 100), P2_CORNER]);
+    w.addPoints(1, -50);
+    expect(w.players[1].points).toBe(0);
+    w.addPoints(1, 99999);
+    expect(w.players[1]).toMatchObject({ points: 15500, level: 5 });
+    w.addPoints(1, -10);
+    expect(w.players[1].level).toBe(4);
+  });
+
+  it('10 sn komut vermeyen 0 moralli oyuncu saniyede 10 puan kaybediyor; komut sayacı sıfırlıyor', () => {
+    const w = world([b('village', 1, 1, 20, 100, 100), b('tower', 1, 1, 0, 300, 100), P2_CORNER]);
+    w.addPoints(1, 400);
+    steps(w, 200);
+    expect(w.players[1].points).toBe(400);
+    steps(w, 20);
+    expect(w.players[1].points).toBeCloseTo(390, 9);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 25 });
+    const after = w.players[1].points;
+    steps(w, 100);
+    expect(w.players[1].points).toBe(after);
+  });
+});
+
+describe('maç sonu (K10)', () => {
+  it('son binasını ve yoldaki askerini kaybeden oyuncu eleniyor', () => {
+    const w = world([b('tower', 1, 1, 30, 100, 360), b('village', 1, 2, 5, 400, 360)]);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    for (let i = 0; i < 500 && !w.over; i++) w.step();
+    expect(w.over).toBe(true);
+    expect(w.winner).toBe(1);
+    expect(w.players[2].alive).toBe(false);
+    expect(w.command({ kind: 'upgrade', player: 1, building: 1 })).toEqual({ ok: false, error: 'game-over' });
+  });
+
+  it('ele geçirilen binanın süren işi ve çıkmamış gönderimleri iptal oluyor', () => {
+    const w = world([b('tower', 1, 1, 60, 100, 360), b('village', 1, 2, 40, 300, 360), b('village', 1, 2, 0, 1200, 600)]);
+    w.command({ kind: 'upgrade', player: 2, building: 1 }); // 35 kaldı
+    w.command({ kind: 'send', player: 2, from: [1], to: 2, percent: 25 });
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    settle(w);
+    expect(w.buildings[1].owner).toBe(1);
+    expect(w.buildings[1].task).toBeNull();
+  });
+});

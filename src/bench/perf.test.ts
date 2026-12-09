@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FrameRecorder, percentile, summarize } from './perf.ts';
 import { buildSuite, DEFAULT_PARAMS, readParams } from './params.ts';
-import { mulberry32 } from './rng.ts';
+import { mulberry32 } from '../core/rng.ts';
 import { insertionSortBy } from './sort.ts';
 
 describe('percentile / summarize', () => {

@@ -1,0 +1,61 @@
+{
+  "$comment": "BigWars denge dosyası. Kurallar: docs/kurallar.md. Süreler saniye, mesafeler harita birimi (harita 1280x720). Dizilerde indeks 0 = 1. seviye (moralde 0 = 0 güneş).",
+  "ticksPerSecond": 20,
+  "unit": {
+    "speed": 90,
+    "rowSize": 8,
+    "rowSpacing": 20
+  },
+  "building": {
+    "radius": 25,
+    "levelDropGraceSeconds": 1,
+    "conversion": { "cost": 30, "seconds": 5 }
+  },
+  "village": {
+    "maxUpgradeLevel": 4,
+    "levels": [
+      { "defense": 1.0, "capacity": 20, "productionSeconds": 3, "upgradeCost": 0, "upgradeSeconds": 0 },
+      { "defense": 1.1, "capacity": 40, "productionSeconds": 1.5, "upgradeCost": 5, "upgradeSeconds": 5 },
+      { "defense": 1.2, "capacity": 60, "productionSeconds": 1, "upgradeCost": 10, "upgradeSeconds": 10 },
+      { "defense": 1.3, "capacity": 80, "productionSeconds": 0.75, "upgradeCost": 20, "upgradeSeconds": 15 },
+      { "defense": 1.4, "capacity": 100, "productionSeconds": 0.6, "upgradeCost": 0, "upgradeSeconds": 0 }
+    ]
+  },
+  "tower": {
+    "maxUpgradeLevel": 4,
+    "baseRange": 150,
+    "levels": [
+      { "defense": 1.4, "rangeMultiplier": 1.0, "shotsPerMinute": 90, "upgradeCost": 0, "upgradeSeconds": 0 },
+      { "defense": 1.7, "rangeMultiplier": 1.1, "shotsPerMinute": 120, "upgradeCost": 20, "upgradeSeconds": 5 },
+      { "defense": 1.9, "rangeMultiplier": 1.25, "shotsPerMinute": 150, "upgradeCost": 20, "upgradeSeconds": 10 },
+      { "defense": 2.0, "rangeMultiplier": 1.4, "shotsPerMinute": 180, "upgradeCost": 20, "upgradeSeconds": 15 }
+    ]
+  },
+  "forge": {
+    "defense": 1.0,
+    "bonus": [
+      { "defense": 1.25, "attack": 1.5 },
+      { "defense": 1.35, "attack": 1.75 },
+      { "defense": 1.45, "attack": 1.9 },
+      { "defense": 1.5, "attack": 2.0 }
+    ]
+  },
+  "morale": {
+    "levels": [
+      { "threshold": 0, "defense": 1.0, "attack": 1.0, "speed": 1.0, "idleSeconds": 10, "idlePenaltyPerSecond": 10 },
+      { "threshold": 500, "defense": 1.25, "attack": 1.05, "speed": 1.1, "idleSeconds": 9, "idlePenaltyPerSecond": 20 },
+      { "threshold": 1500, "defense": 1.5, "attack": 1.1, "speed": 1.2, "idleSeconds": 8, "idlePenaltyPerSecond": 25 },
+      { "threshold": 3500, "defense": 1.75, "attack": 1.15, "speed": 1.3, "idleSeconds": 7, "idlePenaltyPerSecond": 50 },
+      { "threshold": 7500, "defense": 2.0, "attack": 1.2, "speed": 1.4, "idleSeconds": 6, "idlePenaltyPerSecond": 100 },
+      { "threshold": 15500, "defense": 2.25, "attack": 1.25, "speed": 1.5, "idleSeconds": 5, "idlePenaltyPerSecond": 200 }
+    ],
+    "points": {
+      "enemyKilled": 10,
+      "ownUnitLost": -10,
+      "captureNeutral": { "village": [40, 100, 160, 220, 300], "tower": [80, 200, 320, 440], "forge": [200] },
+      "captureEnemy": { "village": [100, 250, 400, 550, 750], "tower": [200, 500, 800, 1100], "forge": [300] },
+      "buildingLost": { "village": [-50, -120, -200, -280, -360], "tower": [-100, -250, -400, -550], "forge": [-100] },
+      "levelReached": { "village": [50, 100, 150, 200], "tower": [100, 200, 300, 400], "forge": [0] }
+    }
+  }
+}

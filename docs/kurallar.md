@@ -1,0 +1,175 @@
+# BigWars — Kural Kitabı (MVP, v1)
+
+Tarih: 9 Aralık 2026 · Dayanak: [mw2-analiz.md](mw2-analiz.md), [mvp-plan.md](mvp-plan.md)
+
+**Bu belge kodun doğrusudur.** Kod ile belge çelişirse kod düzeltilir ya da belge bilinçli
+olarak değiştirilir. Sayıların hepsi [`src/core/balance.json`](../src/core/balance.json)
+dosyasında. Burada sayılar sadece anlaşılsın diye tekrar ediliyor.
+
+**Etiketler:**
+- **[MW2]** Mushroom Wars 2'den alındı (analizde kaynaklı).
+- **[Biz]** Bizim kararımız. MW2'de bilinmiyor ya da MVP için sadeleştirildi. Test ederek değiştirebiliriz.
+
+MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita bölgeleri, özel binalar.
+
+---
+
+## 1. Zaman ve belirlenimcilik
+
+- **K1.1** Simülasyon saniyede 20 adım (tick) ilerler. Tüm süreler adıma çevrilir (3 sn = 60 adım). [Biz]
+- **K1.2** Aynı harita, aynı denge dosyası ve aynı komutlar (adım numarasıyla) her zaman aynı sonucu verir.
+  - Kurallarda rastgelelik yoktur; botların rastgeleliği tohumludur.
+  - Simülasyon yalnızca dört işlem ve karekök kullanır. Bunlar IEEE 754 ile her cihazda aynı sonucu verir. `sin`, `cos`, `pow` kullanılmaz. [Biz]
+- **K1.3** Bir adımın sırası. Aynı aşamada küçük kimlik numarası önce gelir. [Biz]
+  1. Süresi dolan yükseltme ve dönüşümler biter.
+  2. Köyler üretir.
+  3. Binalardan sıralar çıkar.
+  4. Sıralar yürür; varanlar savaşır.
+  5. Kuleler ateş eder.
+  6. Moral güncellenir (hareketsizlik cezası).
+  7. Elenen oyuncular ve kazanan kontrol edilir.
+- **K1.4** Komutlar iki adım arasında uygulanır ve adım numarasıyla kaydedilir. Bu kayıt tekrar izleme ve ileride ağ oyunu içindir. [Biz]
+  - Aynı adım arasında gelen komutlar geliş sırasıyla uygulanır. Önce uygulanan gönderimin sıraları daha küçük kimlik alır, yani aynı adımda aynı binaya varışta önce girer. [Biz]
+
+## 2. Sahipler ve binalar
+
+- **K2.1** Her binanın bir sahibi vardır: tarafsız (0) ya da oyuncu (1, 2, …).
+- **K2.2** Bina türleri: köy, kule, demirhane. Binadaki asker sayısı savaştan sonra ondalıklı olabilir; ekranda aşağı yuvarlanarak gösterilir. [MW2; gösterim Biz]
+- **K2.3 Köy** [MW2]:
+
+  | Seviye | Savunma | Kapasite | Üretim | Bu seviyeye yükseltme | Süre |
+  |---|---|---|---|---|---|
+  | 1 | ×1.00 | 20 | 3 sn'de 1 | (dönüşüm) | — |
+  | 2 | ×1.10 | 40 | 1.5 sn'de 1 | 5 asker | 5 sn |
+  | 3 | ×1.20 | 60 | 1 sn'de 1 | 10 asker | 10 sn |
+  | 4 | ×1.30 | 80 | 0.75 sn'de 1 | 20 asker | 15 sn |
+  | 5 | ×1.40 | 100 | 0.6 sn'de 1 | yükseltilemez | — |
+
+  Köy en fazla 4. seviyeye yükseltilir; 5. seviye yalnızca haritada hazır gelir.
+- **K2.4 Kule** [MW2; temel menzil Biz]:
+
+  | Seviye | Savunma | Menzil | Atış (dakikada) | Bu seviyeye yükseltme | Süre |
+  |---|---|---|---|---|---|
+  | 1 | ×1.40 | 150 birim | 90 | (dönüşüm) | — |
+  | 2 | ×1.70 | ×1.10 | 120 | 20 asker | 5 sn |
+  | 3 | ×1.90 | ×1.25 | 150 | 20 asker | 10 sn |
+  | 4 | ×2.00 | ×1.40 | 180 | 20 asker | 15 sn |
+
+- **K2.5 Demirhane** tek seviyedir, yükseltilemez, üretmez; kendi savunması ×1.00. [MW2]
+- **K2.6** Tarafsız binalar üretmez. Tarafsız kule herkese ateş eder. [MW2]
+
+## 3. Üretim ve nüfus
+
+- **K3.1** Oyuncuya ait her köy, kendi seviyesinin üretim süresi dolunca 1 asker üretir. [MW2]
+- **K3.2** Köyün askeri kendi kapasitesine ulaştıysa o köy üretmez. [MW2]
+  - Takviyeyle kapasite aşılabilir; fazla asker erimez.
+- **K3.3 Küresel tavan:** oyuncunun toplam askeri (binalardaki + yoldaki), sahip olduğu köylerin kapasite toplamına ulaştıysa hiçbir köyü üretmez. [MW2]
+- **K3.4** Üretemeyen köyün sayacı dolu bekler; yer açılınca ilk adımda üretir. [Biz]
+- **K3.5** Ele geçirilen köyün sayacı sıfırlanır. Dönüşmekte olan köy üretmez. [Biz]
+
+## 4. Yükseltme ve dönüşüm
+
+- **K4.1** Bir binada aynı anda tek iş sürer: yükseltme ya da dönüşüm. Bedel binadaki askerden hemen ödenir; yetmiyorsa komut reddedilir. [MW2; tek iş kuralı Biz]
+- **K4.2 Yükseltme süresince bina eski seviyesindedir:** eski savunma, eski üretim hızı, eski kule menzili ve atış hızı. Üretim sayacı sıfırlanmaz. [MW2]
+- **K4.3 Dönüşüm:** 30 asker, 5 sn; yeni bina 1. seviyeden başlar. [MW2]
+  - Dönüşüm süresince bina eski türüyle ve seviyesiyle savunur. [Biz]
+  - Bu sürede köy üretmez, kule ateş etmez, demirhane bonus vermez. Demirhaneye dönüşen bina da bitene kadar sayılmaz. [Biz]
+- **K4.4** Bina el değiştirirse süren iş iptal olur; ödenen asker geri gelmez. [MW2'de iptal edilen dönüşümde 30 asker yanar; Biz: ele geçirmeye genelledik]
+
+## 5. Gönderme ve yürüyüş
+
+- **K5.1 Gönder komutu:** kaynak bina(lar), hedef bina, yüzde (25 / 50 / 75 / 100).
+  - Gönderilecek sayı = aşağı yuvarla(asker × yüzde).
+  - Sonuç 0 çıkar ama binada en az 1 asker varsa 1 asker gider. [Biz]
+  - Birden çok kaynak seçilirse her kaynak kendi gönderimini başlatır.
+- **K5.2** Askerler **8'lik sıralar** hâlinde çıkar. [MW2]
+  - İlk sıra komuttan sonraki ilk adımda çıkar.
+  - Sonraki sıra, önceki sıra 20 birim yürüyünce çıkar. MW2 modelinde sıra aralığı = sıra mesafesi / hız; 20 birim bizim sabitimiz. [MW2 model, sabit Biz]
+- **K5.3** Asker binadan sıra çıkarken düşülür. Gönderilecek sayı komut anında sabitlenir. Binada o kadar asker kalmadıysa kalan tam askerler çıkar ve gönderim biter. [Biz]
+- **K5.4** Bir binadan aynı anda birden çok gönderim sürebilir; her biri kendi sırasıyla çıkar. [MW2 video] Bina el değiştirirse henüz çıkmamış gönderimler iptal olur. [Biz]
+- **K5.5** Yol, kaynak binanın kenarından hedefin kenarına düz çizgidir. Engelli haritalarda Faz 4'te önceden hesaplanmış kırık çizgi olacak. [Biz]
+- **K5.6** Hız = 90 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
+- **K5.7** Yolda savaş yok: rakip sıralar birbirinin içinden geçer. Yoldaki tek tehdit kulelerdir. [MW2]
+
+## 6. Savaş
+
+- **K6.1** Sıra hedefe varınca, hedef kendi binasıysa askerler eklenir (takviye). Değilse saldırıdır. [MW2]
+- **K6.2** Saldırıda ölen savunan sayısı = sıradaki asker × a / d. [MW2]
+  - a = saldıranın moral saldırı çarpanı × demirhane saldırı çarpanı.
+  - d = binanın savunması × savunanın moral savunma çarpanı × demirhane savunma çarpanı.
+  - Tarafsız binada d yalnızca binanın savunmasıdır.
+- **K6.3** Binadaki asker 0'ın altına düşerse bina ele geçer; içeride |asker| kadar asker kalır. [MW2]
+- **K6.4** Ele geçen köy ve kule 1 seviye düşer (en az 1). Bina son 1 sn içinde zaten el değiştirdiyse düşmez (zincirleme). Demirhane düşmez. [MW2]
+- **K6.5** Bina ele geçmezse sıranın tamamı ölür. Ele geçerse ölen saldıran = sıra − içeride kalan (en az 0). Bu sayı moral puanı içindir. [Biz]
+
+## 7. Kule
+
+- **K7.1** Menzil = 150 birim × seviye çarpanı; atış hızı dakikada 90 / 120 / 150 / 180. [MW2; 150 birim Biz]
+- **K7.2** Her atış 1 asker öldürür, anında. Mermi uçuşu yalnızca görseldir. [MW2; anında Biz]
+- **K7.3 Hedef:** menzildeki en yakın sıra; eşitlikte küçük kimlik. [Biz]
+  - Sahipli kule yalnızca düşmana, tarafsız kule herkese ateş eder.
+  - Kuleye saldıranlar da yanından geçenler de hedeftir. [MW2]
+- **K7.4** Atış hakkı her adım birikir; en fazla 1 atış bekletilir. Kule, içindeki asker sayısından bağımsız ateş eder. [Biz]
+- **K7.5** Dönüşmekte olan kule ateş etmez. Yükselmekte olan kule eski seviyesiyle ateş eder. [K4.2, K4.3]
+
+## 8. Demirhane
+
+- **K8.1** Oyuncunun demirhaneleri tüm binalarına savunma, tüm askerlerine saldırı çarpanı verir. [MW2]
+
+  | Demirhane | Savunma | Saldırı |
+  |---|---|---|
+  | 1 | ×1.25 | ×1.50 |
+  | 2 | ×1.35 | ×1.75 |
+  | 3 | ×1.45 | ×1.90 |
+  | 4+ | ×1.50 | ×2.00 |
+
+  En fazla 4 demirhane sayılır. Dönüşmekte olan demirhane sayılmaz.
+
+## 9. Moral
+
+- **K9.1** Her oyuncunun bir moral puanı vardır; 0'dan başlar. Seviye eşikleri birikimlidir. [MW2]
+
+  | Seviye (güneş) | Eşik (toplam puan) | Savunma | Saldırı | Hız | Boş bekleme | Ceza (puan/sn) |
+  |---|---|---|---|---|---|---|
+  | 0 | 0 | ×1.00 | ×1.00 | ×1.00 | 10 sn | 10 |
+  | 1 | 500 | ×1.25 | ×1.05 | ×1.10 | 9 sn | 20 |
+  | 2 | 1 500 | ×1.50 | ×1.10 | ×1.20 | 8 sn | 25 |
+  | 3 | 3 500 | ×1.75 | ×1.15 | ×1.30 | 7 sn | 50 |
+  | 4 | 7 500 | ×2.00 | ×1.20 | ×1.40 | 6 sn | 100 |
+  | 5 | 15 500 | ×2.25 | ×1.25 | ×1.50 | 5 sn | 200 |
+
+- **K9.2** Çarpanlar yalnızca tam seviyeden gelir; kısmi güneş sayılmaz. [MW2]
+- **K9.3** Puan 0'ın altına inmez. 5. seviyede 15 500'ün üstünde birikmez. [Biz]
+- **K9.4 Puan olayları** [MW2]:
+  - Düşman askeri öldürmek (bina savunurken ya da kuleyle): asker başına +10.
+  - Kendi askerin saldırıda ya da kulede ölürse: asker başına −10.
+  - Bina almak ya da kaybetmek: binanın el değiştirdiği andaki (düşmeden önceki) seviyesine göre.
+
+    | | Köy Sv1–5 | Kule Sv1–4 | Demirhane |
+    |---|---|---|---|
+    | Tarafsızdan al | +40 / 100 / 160 / 220 / 300 | +80 / 200 / 320 / 440 | +200 |
+    | Rakipten al | +100 / 250 / 400 / 550 / 750 | +200 / 500 / 800 / 1100 | +300 |
+    | Kaybet | −50 / 120 / 200 / 280 / 360 | −100 / 250 / 400 / 550 | −100 |
+
+  - Köy ya da kule işi bitince ulaşılan seviyenin puanı alınır. Köy: +50 / 100 / 150 / 200 (Sv1–4). Kule: +100 / 200 / 300 / 400 (Sv1–4).
+    - MW2 tablosunda 4 değer var; 1. değeri dönüşüme (yeni 1. seviye binaya) bağladık. [Biz yorumu]
+    - Demirhaneye dönüşüm puan vermez.
+- **K9.5 Hareketsizlik:** oyuncu tablodaki süre boyunca hiç komut vermezse, her saniye tablodaki kadar puan kaybeder. Herhangi bir geçerli komut sayacı sıfırlar. [MW2 tablo; "hareket = komut" Biz]
+- **K9.6** Kaynakta köy kaybı Sv5 "−3xx" diye eksik; −360 aldık. [Biz tahmin]
+
+## 10. Maç sonu
+
+- **K10.1** Hiç binası ve yolda askeri kalmayan oyuncu elenir. [MW2]
+- **K10.2** Tek oyuncu kalınca maç biter, o oyuncu kazanır. [MW2, Fetih modu]
+- **K10.3** Yalnızca araçlarda (bot maçları) süre sınırı vardır. Sınır dolarsa toplam askeri fazla olan kazanır, eşitse berabere. [Biz]
+- **K10.4** Bot maçlarında botlar aynı adımda düşünür ve aynı durumu görür. Komutları sırayla uygulanır, sıra her turda bir kayar. İlk turda kimin önce oynayacağı maçın tohumundan seçilir. Sabit seçilseydi önce oynayan taraf ayna haritada ~%6 üstün başlıyordu (K1.4). [Biz]
+
+## 11. Komutlar
+
+Oyuncu, bot ve ileride ağ aynı üç komutu kullanır. Geçersiz komut hiçbir şeyi değiştirmez ve sebebiyle reddedilir.
+
+| Komut | Şart |
+|---|---|
+| Gönder (kaynaklar, hedef, yüzde) | Kaynaklar komutu verenin; hedef kaynaktan farklı; yüzde 25/50/75/100 |
+| Yükselt (bina) | Bina komutu verenin; boşta; seviye sınırın altında; bedel kadar asker var |
+| Dönüştür (bina, yeni tür) | Bina komutu verenin; boşta; yeni tür farklı; 30 asker var |

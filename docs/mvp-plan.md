@@ -137,6 +137,10 @@ Her faz bir **çalışan çıktı** ile biter. "Bitti" ölçütü sağlanmadan s
 **Bitti:** boş proje tarayıcıda ve Android'de açılıyor; testler çalışıyor; kural kitabı ve
 denge dosyası onaylandı.
 
+**Durum (9 Ara 2026):** iskelet, Android derlemesi ve performans kapısı tamam
+([performans-kapisi.md](performans-kapisi.md)). Kural kitabı ve `src/core/balance.json`
+yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
+
 ### Faz 1 — Çekirdek simülasyon (ekransız)
 **Amaç:** Oyunun tüm kuralları, ekransız ve test edilmiş olarak.
 - **Binalar:**
@@ -165,6 +169,18 @@ denge dosyası onaylandı.
 - 5. demirhane bonus vermiyor; nüfus tavanında üretim duruyor; yarım güneş bonus vermiyor.
 - Aynı başlangıçla 1000 maç, 1000 aynı sonuç (determinizm).
 - 1000 bot maçı bir dakikadan kısa sürede bitiyor.
+
+**Durum (9 Ara 2026):** tamamlandı.
+- **Kod:** çekirdek `src/core/`, botlar ve maç yürütücüsü `src/ai/`, test haritası
+  `src/content/maps/duel-01.json`. Komut satırı aracı: `npm run botmatch -- --help`.
+- **Testler:** 37 test geçiyor. Yukarıdaki örneklerin hepsi var.
+- **Ölçümler (masaüstü, tek çekirdek):**
+  - 1000 maç 3,4 sn sürdü; saniyede ~440 bin adım.
+  - Aynı tohumla oynanan 1000 maçta 1 farklı sonuç çıktı: hepsi aynı.
+  - Ayna maçlarda 1. oyuncu %49–51 kazanıyor (2000'er maç).
+  - Reddedilen bot komutu: 0.
+- **Faz 2'ye not:** bot maçları ortalama 1 dk 15 sn – 2 dk 35 sn sürüyor; hedef 3–5 dk.
+  Mesafe ölçeği Faz 2'de ayarlanacak.
 
 ### Faz 2 — Gri kutu prototip (oynanabilir)
 **Amaç:** "Eğlenceli mi?" sorusunu ilk kez telefonda test etmek. Görsel yok, sadece
