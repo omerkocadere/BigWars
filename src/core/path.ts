@@ -78,6 +78,8 @@ const MAX_ALT_RATIO = 1.25;
 const SPLIT_LEAD = 1.6;
 /** Ayrılma ve birleşme noktası bina kenarına bundan yakın olamaz. */
 const SPLIT_MARGIN = 20;
+/** Kavisler köşeyi en çok bu kadar keser; ayrılan yolların başka binalara uzaklık denetiminde pay. */
+const CORNER_CUT = 5;
 /** Kare: `**` yerine çarpma (K1.2: üs alma kullanılmaz). */
 const sq = (v: number) => v * v;
 /** Çekirdekteki gibi 1e-6'ya yuvarlar: ayna haritada iki tarafın yolu birebir aynı uzunlukta olur. */
@@ -134,6 +136,9 @@ export function buildRoute(from: Circle, to: Circle, obstacles: readonly Circle[
   };
   const main = split(false);
   const alt = split(true);
+  // Dar yay başka bir binaya sürtünüyorsa iki yan kullanılmaz: sıra bütün olarak dolanır.
+  const narrow = o.clearance - CORNER_CUT;
+  if (!keepsAway(main, others, narrow) || !keepsAway(alt, others, narrow)) return single(plain);
   if (!inside(alt, o) || !inside(main, o)) {
     if (inside(plain, o)) return single(plain);
     const other = way(true);
@@ -229,6 +234,24 @@ function round(c: readonly number[]): number[] {
   }
   out.push(c[c.length - 2], c[c.length - 1]);
   return out;
+}
+
+/** Yolun bütün parçaları her engelin merkezinden en az `min` uzakta mı. */
+function keepsAway(p: Path, obstacles: readonly Circle[], min: number): boolean {
+  const min2 = min * min;
+  const pts = p.points;
+  for (const c of obstacles) {
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const x1 = pts[i];
+      const y1 = pts[i + 1];
+      const dx = pts[i + 2] - x1;
+      const dy = pts[i + 3] - y1;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((c.x - x1) * dx + (c.y - y1) * dy) / len2)) : 0;
+      if (sq(c.x - (x1 + t * dx)) + sq(c.y - (y1 + t * dy)) < min2) return false;
+    }
+  }
+  return true;
 }
 
 function inside(p: Path, o: PathOptions): boolean {

@@ -89,16 +89,17 @@ export class SimpleBot implements Bot {
     const push = (c: Command | null) => {
       if (c) commands.push(c);
     };
-    if (this.config.defend) push(this.defend(me, mine, plan));
+    if (this.config.defend) push(this.defend(world, me, mine, plan));
     push(this.upgrade(world, me, mine, plan));
     push(this.attack(world, me, mine, plan));
     return commands;
   }
 
-  /** Tehdit altındaki binaya en yakın güvenli binadan takviye. */
-  private defend(me: PlayerId, mine: Building[], plan: Plan): Command | null {
+  /** Tehdit altındaki kendi ya da müttefik binasına en yakın güvenli binadan takviye (K12.2). */
+  private defend(world: World, me: PlayerId, mine: Building[], plan: Plan): Command | null {
     let worst: Building | null = null;
-    for (const b of mine) {
+    for (const b of world.buildings) {
+      if (!world.friendly(me, b.owner)) continue;
       if (plan.shortfall(b) > 0 && (!worst || plan.shortfall(b) > plan.shortfall(worst))) worst = b;
     }
     if (!worst) return null;
@@ -140,7 +141,7 @@ export class SimpleBot implements Bot {
     let best: { score: number; from: number[]; to: number } | null = null;
 
     for (const t of world.buildings) {
-      if (t.owner === me) continue;
+      if (world.friendly(me, t.owner)) continue; // kendi ve müttefik binasına saldırılmaz
       const near = [...sources].sort((a, b) => dist2(a, t) - dist2(b, t) || a.id - b.id);
       let defenders = t.units + plan.reinforcing(t);
       if (t.owner !== NEUTRAL && t.type === 'village') {
@@ -181,7 +182,7 @@ class Plan {
   private readonly me: PlayerId;
   /** Hedefe giden kendi askerlerimiz (yolda + çıkacak). */
   private readonly mineTo: number[];
-  /** Binaya giden, bina sahibinin askerleri (takviye). */
+  /** Binaya giden, bina sahibinin ve müttefiklerinin askerleri (takviye). */
   private readonly ownerTo: number[];
   /** Binaya giden düşman askerlerinin öldüreceği savunucu sayısı. */
   private readonly threatTo: number[];
@@ -196,7 +197,7 @@ class Plan {
     const add = (owner: PlayerId, to: number, size: number) => {
       const b = world.buildings[to];
       if (owner === me) this.mineTo[to] += size;
-      if (owner === b.owner) this.ownerTo[to] += size;
+      if (world.friendly(owner, b.owner)) this.ownerTo[to] += size; // sahibin ya da müttefikinin takviyesi
       else this.threatTo[to] += (size * world.attackMultiplier(owner)) / world.defenseMultiplier(b);
     };
     for (const d of world.dispatches) {
@@ -256,7 +257,7 @@ function routeLosses(world: World, me: PlayerId, route: Route, speed: number): n
 function towerLosses(world: World, me: PlayerId, path: Path, speed: number): number {
   let losses = 0;
   for (const t of world.buildings) {
-    if (t.type !== 'tower' || t.owner === me || t.task?.kind === 'convert') continue;
+    if (t.type !== 'tower' || world.friendly(me, t.owner) || t.task?.kind === 'convert') continue;
     const lvl = world.rules.tower.levels[t.level - 1];
     const inRange = exposure(path, t.x, t.y, lvl.rangeSq);
     if (inRange > 0) losses += (inRange / speed) * lvl.shotsPerTick;

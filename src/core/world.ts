@@ -1,6 +1,7 @@
 import { buildRoute, samplePath, type Path, type PathSample, type Route } from './path.ts';
 import { compileRules, type Rules } from './rules.ts';
 import {
+  MAX_PLAYERS,
   NEUTRAL,
   SEND_PERCENTS,
   type BuildingType,
@@ -65,6 +66,8 @@ export interface Row {
   readonly slot: number;
   readonly slots: number;
   dist: number;
+  /** Varış adımında, adımın ne kadar önce vardığı (eşit adımda önce varan önce girer, K1.5). */
+  early: number;
   /** Yoldaki parça (samplePath ipucu) ve konum; her adımda güncellenir. */
   seg: number;
   x: number;
@@ -73,6 +76,8 @@ export interface Row {
 
 export interface Player {
   readonly id: PlayerId;
+  /** Takım (K12). Herkes herkese karşı maçta her oyuncunun takımı kendi kimliğidir. */
+  readonly team: number;
   /** Moral puanı (K9.1). */
   points: number;
   /** Tam güneş sayısı; çarpanlar yalnızca buradan gelir (K9.2). */
@@ -84,6 +89,28 @@ export interface Player {
 export interface WorldOptions {
   /** Olayları `events` dizisine topla (ekran ve testler için). Bot maçlarında kapalı tutulur. */
   recordEvents?: boolean;
+  /**
+   * Oyuncuların takımları, sırayla 1., 2., ... oyuncu (K12). Verilmezse herkes herkese karşı.
+   * Örnek: 4 oyunculu haritada [1, 2, 1, 2] → 1. ve 3. oyuncu bir takım, 2. ve 4. öbür takım.
+   */
+  teams?: readonly number[];
+  /**
+   * Maçın tohumu (32 bit). Kurallarda rastgelelik yok; yalnızca tam eşitliklerde (aynı anda
+   * varış, kuleye eşit uzaklık) kimin önce geleceğini her maçta farklı ve adil seçer (K1.5).
+   * Ağ oyununda iki taraf aynı tohumu kullanır.
+   */
+  seed?: number;
+}
+
+/** 32 bitlik karıştırıcı (murmur3 fmix32): eşitlik bozucu için, yalnızca tam sayı işlemleri. */
+function mix(v: number): number {
+  let h = v | 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
 }
 
 /** Ondalık birikme artıklarını keser (ör. 7.9999999 → 8); belirlenimci kalır. */
@@ -106,13 +133,23 @@ export class World {
   /** Tamamlanan adım sayısı. */
   tick = 0;
   over = false;
+  /**
+   * Kazanan oyuncu. Takım maçında kazanan takımın en küçük kimlikli oyuncusu; takım için
+   * `winnerTeam`'e, bir oyuncunun kazanıp kazanmadığı için `hasWon`'a bakılır.
+   */
   winner: PlayerId | null = null;
+  /** Kazanan takım (K12.5); berabere ya da sürüyorsa null. */
+  winnerTeam: number | null = null;
   /** Uygulanan komutlar, adım numarasıyla (K1.4). */
   readonly log: Array<{ tick: number; command: Command }> = [];
   /** Son adımın olayları (recordEvents açıksa). */
   events: GameEvent[] = [];
 
   private readonly recordEvents: boolean;
+  /** Maçın tohumu: yalnızca eşitlik bozucuda kullanılır (K1.5). */
+  private readonly seed: number;
+  /** moveRows'un bu adımda varan sıraları (her adım yeniden kullanılır). */
+  private readonly arrived: Row[] = [];
   private readonly routes: Array<Route | undefined>;
   private nextRowId = 1;
 
@@ -121,6 +158,7 @@ export class World {
     this.map = map;
     this.rules = rules;
     this.recordEvents = options.recordEvents ?? false;
+    this.seed = (options.seed ?? 0) >>> 0;
     this.buildings = map.buildings.map((b, id) => ({
       id,
       x: b.x,
@@ -134,9 +172,12 @@ export class World {
       lastCaptureTick: Number.NEGATIVE_INFINITY,
       shotCharge: 0,
     }));
+    const teams = options.teams ?? Array.from({ length: map.players }, (_, i) => i + 1);
+    validateTeams(teams, map.players);
     this.players = [];
     for (let id = 0; id <= map.players; id++) {
-      this.players.push({ id, points: 0, level: 0, idleTicks: 0, alive: id !== NEUTRAL });
+      const team = id === NEUTRAL ? 0 : teams[id - 1];
+      this.players.push({ id, team, points: 0, level: 0, idleTicks: 0, alive: id !== NEUTRAL });
     }
     this.routes = new Array(this.buildings.length * this.buildings.length);
   }
@@ -303,14 +344,21 @@ export class World {
     this.dispatches.length = w;
   }
 
-  /** 4) Yürüyüş ve varış; yolda savaş yok (K5.6, K5.7, K6). */
+  /**
+   * 4) Yürüyüş ve varış; yolda savaş yok (K5.6, K5.7, K6). Bu adımda varanlar, adım içinde
+   * önce varan önce olacak şekilde sıralanır; tam eşitlikte sıra oyunculara eşit dağılır (K1.5).
+   */
   private moveRows(): void {
     let w = 0;
+    const arrived = this.arrived;
+    arrived.length = 0;
     for (let i = 0; i < this.rows.length; i++) {
       const r = this.rows[i];
-      r.dist += this.speedPerTick(r.owner);
+      const speed = this.speedPerTick(r.owner);
+      r.dist += speed;
       if (r.dist >= r.path.length) {
-        this.arrive(r);
+        r.early = (r.dist - r.path.length) / speed; // adımın ne kadar önce vardığı (0..1)
+        arrived.push(r);
       } else {
         r.seg = samplePath(r.path, r.dist, r.seg, SAMPLE);
         r.x = SAMPLE.x;
@@ -319,13 +367,26 @@ export class World {
       }
     }
     this.rows.length = w;
+    if (arrived.length > 1) {
+      arrived.sort((a, b) => b.early - a.early || this.turn(a.to, a.owner) - this.turn(b.to, b.owner) || a.owner - b.owner || a.id - b.id);
+    }
+    for (const r of arrived) this.arrive(r);
+  }
+
+  /**
+   * Eşitlik bozucu (K1.5): bu adımda bu yerde (bina ya da kule) oyuncunun öncelik anahtarı;
+   * küçük olan önce gelir. Her oyuncunun anahtarı tohum, adım ve yerden bağımsız karıştırılır:
+   * her iki oyuncu arasında önce gelme olasılığı yarı yarıya. Komut sırasına bağlı değildir.
+   */
+  private turn(place: number, owner: PlayerId): number {
+    return mix(this.seed ^ mix(Math.imul(this.tick, 0x9e3779b1) + Math.imul(place + 1, 0x632be5ab) + owner));
   }
 
   private arrive(r: Row): void {
     const b = this.buildings[r.to];
     this.emit({ kind: 'arrive', row: r.id, building: b.id, size: r.size });
-    if (b.owner === r.owner) {
-      b.units += r.size; // takviye (K6.1)
+    if (this.friendly(b.owner, r.owner)) {
+      b.units += r.size; // takviye; müttefik binasında da bina sahibinde kalır (K6.1, K12.2)
       return;
     }
     const pts = this.rules.morale.points;
@@ -373,12 +434,16 @@ export class World {
       let target: Row | null = null;
       let best = lvl.rangeSq;
       for (const r of this.rows) {
-        if (r.size <= 0 || r.owner === t.owner) continue; // tarafsız kule herkese ateş eder (K7.3)
+        // Tarafsız kule herkese, sahipli kule yalnızca düşmana ateş eder (K7.3, K12.3).
+        if (r.size <= 0 || this.friendly(t.owner, r.owner)) continue;
         const dx = r.x - t.x;
         const dy = r.y - t.y;
         const d2 = dx * dx + dy * dy;
-        // Sıralar dizide kimlik sırasında; eşit uzaklıkta önce bulunan (küçük kimlik) kalır.
-        if (d2 > best || (target !== null && d2 === best)) continue;
+        if (d2 > best) continue;
+        if (target !== null && d2 === best) {
+          // Eşit uzaklık: başka oyuncunun sırasıysa eşitlik bozucu, aynı oyuncununsa küçük kimlik (K7.3).
+          if (r.owner === target.owner || this.turn(t.id, r.owner) > this.turn(t.id, target.owner)) continue;
+        }
         best = d2;
         target = r;
       }
@@ -404,32 +469,63 @@ export class World {
     }
   }
 
-  /** 7) Elenme ve kazanan (K10). */
+  /** 7) Elenme ve kazanan: tek takım kalınca maç biter (K10, K12.5). */
   private checkGameOver(): void {
     const has = new Array<boolean>(this.players.length).fill(false);
     for (const b of this.buildings) has[b.owner] = true;
     for (const r of this.rows) has[r.owner] = true;
-    let aliveCount = 0;
-    let last: PlayerId | null = null;
+    // Yaşayanların hepsi tek takımdansa (ya da kimse kalmadıysa) maç biter.
+    let team: number | null = null;
+    let first: PlayerId | null = null;
+    let rivals = false;
     for (let id = 1; id < this.players.length; id++) {
       const p = this.players[id];
       if (p.alive && !has[id]) {
         p.alive = false;
         this.emit({ kind: 'eliminated', player: id });
       }
-      if (p.alive) {
-        aliveCount++;
-        last = id;
+      if (!p.alive) continue;
+      if (team === null) {
+        team = p.team;
+        first = id;
+      } else if (p.team !== team) {
+        rivals = true;
       }
     }
-    if (aliveCount <= 1) {
+    if (!rivals) {
       this.over = true;
-      this.winner = last;
-      this.emit({ kind: 'gameOver', winner: last });
+      this.winnerTeam = team;
+      this.winner = first;
+      this.emit({ kind: 'gameOver', winner: first, team });
     }
   }
 
   // ---------------------------------------------------------------- sorgular
+
+  /** İki oyuncu aynı takımda mı (K12.2). Tarafsız kimsenin müttefiki değildir. */
+  isAlly(a: PlayerId, b: PlayerId): boolean {
+    return a !== NEUTRAL && b !== NEUTRAL && this.players[a].team === this.players[b].team;
+  }
+
+  /** Aynı sahip ya da müttefik: bu binaya gelen sıra takviyedir, bu kule bu sıraya ateş etmez. */
+  friendly(a: PlayerId, b: PlayerId): boolean {
+    return a === b || this.isAlly(a, b);
+  }
+
+  /** Oyuncu kazandı mı: maç bitti ve kazanan takım onun takımı (K12.5). */
+  hasWon(player: PlayerId): boolean {
+    return this.over && this.winnerTeam !== null && this.players[player].team === this.winnerTeam;
+  }
+
+  /** Takım maçı mı: en az bir takımda iki oyuncu var. */
+  get teamGame(): boolean {
+    const seen = new Set<number>();
+    for (let id = 1; id < this.players.length; id++) {
+      if (seen.has(this.players[id].team)) return true;
+      seen.add(this.players[id].team);
+    }
+    return false;
+  }
 
   /** Saldıranın toplam saldırı çarpanı: moral × demirhane (K6.2). */
   attackMultiplier(player: PlayerId): number {
@@ -504,8 +600,8 @@ export class World {
       radius: r,
       clearance: r + PATH_MARGIN,
       splitClearance: r + SPLIT_MARGIN,
-      centerX: this.map.width / 2,
-      centerY: this.map.height / 2,
+      centerX: this.map.center?.x ?? this.map.width / 2,
+      centerY: this.map.center?.y ?? this.map.height / 2,
       width: this.map.width,
       height: this.map.height,
     });
@@ -549,6 +645,7 @@ export class World {
       slot,
       slots,
       dist: 0,
+      early: 0,
       seg: 0,
       x: path.points[0],
       y: path.points[1],
@@ -588,7 +685,9 @@ export function validateMap(map: MapData, rules: Rules): void {
   const bad = (msg: string): never => {
     throw new Error(`Harita "${map.name}" hatalı: ${msg}`);
   };
-  if (!Number.isInteger(map.players) || map.players < 2) bad('en az 2 oyuncu olmalı');
+  if (!Number.isInteger(map.players) || map.players < 2 || map.players > MAX_PLAYERS) {
+    bad(`oyuncu sayısı 2..${MAX_PLAYERS} olmalı`);
+  }
   if (map.buildings.length < 2) bad('en az 2 bina olmalı');
   map.buildings.forEach((b, i) => {
     const max =
@@ -602,4 +701,11 @@ export function validateMap(map: MapData, rules: Rules): void {
   for (let p = 1; p <= map.players; p++) {
     if (!map.buildings.some((b) => b.owner === p)) bad(`oyuncu ${p} binasız başlıyor`);
   }
+}
+
+/** Takım listesini doğrular: her oyuncuya bir pozitif tam sayı, en az iki ayrı takım (K12.1). */
+function validateTeams(teams: readonly number[], players: number): void {
+  if (teams.length !== players) throw new Error(`Takım listesi ${players} oyuncu için olmalı (${teams.length} verildi)`);
+  if (!teams.every((t) => Number.isInteger(t) && t > 0)) throw new Error('Takımlar pozitif tam sayı olmalı');
+  if (new Set(teams).size < 2) throw new Error('En az iki takım olmalı');
 }

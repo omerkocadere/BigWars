@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { World } from '../core/world.ts';
+import type { MapData } from '../core/types.ts';
+import { MAPS } from './maps/index.ts';
+import { MODES, MODE_IDS } from './modes.ts';
+
+/**
+ * Harita adaleti: her oyuncunun yeri simetriyle bir diğerine dönüşür ve dönüşen yerden
+ * bütün yollar aynı uzunlukta, aynı paylaşımla kurulur.
+ */
+type Transform = (x: number, y: number) => [number, number];
+
+/** Dönüşümün binaları binalara, sahipleri `owner` eşlemesine göre götürdüğünü denetler; bina eşlemesini döner. */
+function mapping(map: MapData, f: Transform, owner: (o: number) => number, eps = 1e-5): number[] {
+  return map.buildings.map((b, i) => {
+    const [x, y] = f(b.x, b.y);
+    const j = map.buildings.findIndex((c) => Math.abs(c.x - x) < eps && Math.abs(c.y - y) < eps);
+    expect(j, `${map.name}: bina ${i} karşılıksız`).toBeGreaterThanOrEqual(0);
+    const c = map.buildings[j];
+    expect([c.type, c.level, c.units, c.owner]).toEqual([b.type, b.level, b.units, owner(b.owner)]);
+    return j;
+  });
+}
+
+/** Her yol ile simetrik karşılığı: aynı sayıda yol, aynı paylaşım, uzunluklar `tol` oranında eşit. */
+function routesMatch(world: World, to: number[], tol: number): number {
+  let worst = 0;
+  for (const a of world.buildings) {
+    for (const b of world.buildings) {
+      if (a.id === b.id) continue;
+      const r = world.route(a.id, b.id);
+      const m = world.route(to[a.id], to[b.id]);
+      expect(m.paths.length).toBe(r.paths.length);
+      expect(m.share).toBeCloseTo(r.share, 6);
+      const la = r.paths.map((p) => p.length).sort((x, y) => x - y);
+      const lb = m.paths.map((p) => p.length).sort((x, y) => x - y);
+      la.forEach((l, i) => (worst = Math.max(worst, Math.abs(l - lb[i]) / l)));
+    }
+  }
+  expect(worst).toBeLessThanOrEqual(tol);
+  return worst;
+}
+
+describe('haritalar', () => {
+  it.each(Object.values(MAPS))('$name geçerli, binalar arası en az 120, kenardan en az 40', (map) => {
+    expect(() => new World(map)).not.toThrow();
+    for (const [i, a] of map.buildings.entries()) {
+      expect(Math.min(a.x, a.y, map.width - a.x, map.height - a.y)).toBeGreaterThanOrEqual(40);
+      for (const b of map.buildings.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(120);
+    }
+    for (let p = 1; p <= map.players; p++) expect(map.buildings.filter((b) => b.owner === p)).toHaveLength(1);
+  });
+
+  it('duel-01: sol-sağ ayna, yollar birebir', () => {
+    const map = MAPS['duel-01'];
+    const to = mapping(map, (x, y) => [map.width - x, y], (o) => (o === 0 ? 0 : 3 - o));
+    expect(routesMatch(new World(map), to, 0)).toBe(0);
+  });
+
+  it('quad-01: iki ayna, yollar birebir', () => {
+    const map = MAPS['quad-01'];
+    // Köşeler: 1 sol alt, 2 sağ üst, 3 sol üst, 4 sağ alt.
+    const mx = [0, 4, 3, 2, 1];
+    const my = [0, 3, 4, 1, 2];
+    const world = new World(map);
+    expect(routesMatch(world, mapping(map, (x, y) => [map.width - x, y], (o) => mx[o]), 0)).toBe(0);
+    expect(routesMatch(world, mapping(map, (x, y) => [x, map.height - y], (o) => my[o]), 0)).toBe(0);
+  });
+
+  it('trio-01: merkez etrafında 120° dönme; yollar binde 5 içinde eşit', () => {
+    const map = MAPS['trio-01'];
+    const c = map.center!;
+    // Testte açı kullanmak serbest; çekirdek kullanmaz.
+    const rot: Transform = (x, y) => {
+      const a = (2 * Math.PI) / 3;
+      const dx = x - c.x;
+      const dy = y - c.y;
+      return [c.x + dx * Math.cos(a) - dy * Math.sin(a), c.y + dx * Math.sin(a) + dy * Math.cos(a)];
+    };
+    // Saat yönünde 120°: 1 (sol alt) → 2 (üst) → 3 (sağ alt) → 1.
+    const to = mapping(map, rot, (o) => (o === 0 ? 0 : (o % 3) + 1));
+    routesMatch(new World(map), to, 0.005);
+  });
+
+  it('her maç türünün takım listesi haritasının oyuncu sayısına uyuyor', () => {
+    for (const id of MODE_IDS) {
+      const mode = MODES[id];
+      expect(mode.teams).toHaveLength(mode.map.players);
+      expect(() => new World(mode.map, undefined, { teams: mode.teams })).not.toThrow();
+    }
+    expect(new World(MODES.team2v2.map, undefined, { teams: MODES.team2v2.teams }).teamGame).toBe(true);
+  });
+});

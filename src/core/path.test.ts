@@ -135,8 +135,8 @@ describe('samplePath', () => {
   });
 });
 
-describe('duel-01 yolları', () => {
-  const world = new World(MAPS['duel-01']);
+describe.each(Object.keys(MAPS))('%s yolları', (name) => {
+  const world = new World(MAPS[name]);
   const { buildings } = world;
   const clearance = world.rules.radius + 35;
 
@@ -170,7 +170,7 @@ describe('duel-01 yolları', () => {
     }
   });
 
-  it('ayna haritada iki tarafın yolları ve paylaşımı birebir aynı', () => {
+  it.runIf(name === 'duel-01')('ayna haritada iki tarafın yolları ve paylaşımı birebir aynı', () => {
     const mirror = (id: number) =>
       buildings.find((m) => m.x === world.map.width - buildings[id].x && m.y === buildings[id].y)!.id;
     for (const a of buildings) {

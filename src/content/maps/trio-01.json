@@ -1,0 +1,156 @@
+{
+  "name": "trio-01",
+  "width": 1280,
+  "height": 720,
+  "players": 3,
+  "center": {
+    "x": 640,
+    "y": 410
+  },
+  "buildings": [
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 1,
+      "units": 40,
+      "x": 341.221236,
+      "y": 582.5
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 2,
+      "units": 40,
+      "x": 640,
+      "y": 65
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 3,
+      "units": 40,
+      "x": 938.778764,
+      "y": 582.5
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 503.853247,
+      "y": 666.054802
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 350.17666,
+      "y": 399.879146
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 488.445554,
+      "y": 497.5
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 486.323413,
+      "y": 164.066052
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 793.676587,
+      "y": 164.066052
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 640,
+      "y": 235
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 929.82334,
+      "y": 399.879146
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 776.146753,
+      "y": 666.054802
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 791.554446,
+      "y": 497.5
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 553.39746,
+      "y": 360
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 440.814157,
+      "y": 295
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 726.60254,
+      "y": 360
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 839.185843,
+      "y": 295
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 640,
+      "y": 510
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 640,
+      "y": 640
+    }
+  ]
+}

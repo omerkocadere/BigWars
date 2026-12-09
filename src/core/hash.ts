@@ -19,6 +19,7 @@ export function stateHash(world: World): number {
   num(world.tick);
   num(world.over ? 1 : 0);
   num(world.winner ?? -1);
+  num(world.winnerTeam ?? -1);
   for (const b of world.buildings) {
     num(TYPES[b.type]);
     num(b.level);
@@ -31,6 +32,7 @@ export function stateHash(world: World): number {
     num(b.lastCaptureTick);
   }
   for (const p of world.players) {
+    num(p.team);
     num(p.points);
     num(p.level);
     num(p.idleTicks);

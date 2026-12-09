@@ -10,13 +10,14 @@
 import { parseArgs } from 'node:util';
 import { runMatch, type MatchResult } from '../ai/match.ts';
 import { isPresetName, PRESETS, simpleBot, type PresetName } from '../ai/SimpleBot.ts';
-import { MAPS } from '../content/maps/index.ts';
+import { isModeId, MODE_IDS, MODES } from '../content/modes.ts';
 
 const HELP = `Kullanım: npm run botmatch -- [seçenekler]
 
   --matches <n>      maç sayısı (100)
-  --map <ad>         harita: ${Object.keys(MAPS).join(', ')} (duel-01)
-  --bots <a,b>       botlar: ${Object.keys(PRESETS).join(', ')} (saldirgan,ekonomist)
+  --mode <ad>        maç türü: ${MODE_IDS.join(', ')} (duel)
+  --bots <a,b,..>    botlar: ${Object.keys(PRESETS).join(', ')}; oyuncu sayısından azsa
+                     sırayla tekrarlanır (saldirgan,ekonomist)
   --seed <n>         ilk tohum; her maç bir artırır (1)
   --max-seconds <n>  oyun süresi sınırı, sn (600)
   --think <n>        botların kaç adımda bir düşündüğü (10)
@@ -26,7 +27,7 @@ const HELP = `Kullanım: npm run botmatch -- [seçenekler]
 const { values } = parseArgs({
   options: {
     matches: { type: 'string', default: '100' },
-    map: { type: 'string', default: 'duel-01' },
+    mode: { type: 'string', default: 'duel' },
     bots: { type: 'string', default: 'saldirgan,ekonomist' },
     seed: { type: 'string', default: '1' },
     'max-seconds': { type: 'string', default: '600' },
@@ -56,9 +57,12 @@ const matches = int('matches', values.matches, 1);
 const seed = int('seed', values.seed, 0);
 const maxSeconds = int('max-seconds', values['max-seconds'], 1);
 const thinkEvery = int('think', values.think, 1);
-const map = MAPS[values.map] ?? fail(`bilinmeyen harita "${values.map}"`);
-const names = values.bots.split(',').map((s) => s.trim());
-if (names.length !== map.players) fail(`"${map.name}" ${map.players} oyunculu; ${names.length} bot verildi`);
+if (!isModeId(values.mode)) fail(`bilinmeyen maç türü "${values.mode}"`);
+const mode = MODES[values.mode];
+const { map, teams } = mode;
+const given = values.bots.split(',').map((s) => s.trim());
+if (given.length > map.players) fail(`"${map.name}" ${map.players} oyunculu; ${given.length} bot verildi`);
+const names = Array.from({ length: map.players }, (_, i) => given[i % given.length]);
 const presets: PresetName[] = names.map((n) => (isPresetName(n) ? n : fail(`bilinmeyen bot "${n}"`)));
 
 // ---------------------------------------------------------------- maçlar
@@ -77,6 +81,7 @@ for (let i = 0; i < matches; i++) {
   const seats = presets.map((_, k) => (k + shift) % presets.length);
   const result = runMatch({
     map,
+    teams,
     bots: seats.map((b) => simpleBot(PRESETS[presets[b]])),
     seed: values.same ? seed : seed + i,
     maxSeconds,
@@ -96,15 +101,25 @@ const clock = (ticks: number) => {
 const totalTicks = played.reduce((s, p) => s + p.result.ticks, 0);
 const rejected = played.reduce((s, p) => s + p.result.rejected, 0);
 
-console.log(`BigWars bot maçı: ${map.name}, ${matches} maç, tohum ${seed}${values.same ? ' (hepsi aynı)' : ''}`);
+const teamText = mode.teams.join(',');
+console.log(
+  `BigWars bot maçı: ${mode.label} (${map.name}, takımlar ${teamText}), ${matches} maç, tohum ${seed}` +
+    (values.same ? ' (hepsi aynı)' : ''),
+);
 console.log('');
+/** Maçı bu oyuncu yeri kazandı mı (takım maçında takımı kazandıysa). */
+const seatWon = (p: Played, seat: number) => p.result.winnerTeam !== null && teams[seat] === p.result.winnerTeam;
+console.log('  Bota göre:');
 presets.forEach((name, b) => {
-  const won = played.filter((p) => p.result.winner !== null && p.seats[p.result.winner - 1] === b);
-  const bySeat = presets.map((_, seat) => won.filter((p) => p.seats[seat] === b && p.result.winner === seat + 1).length);
-  const seatText = bySeat.map((n, seat) => `${seat + 1}. oyuncuyken ${n}`).join(', ');
-  console.log(`  ${name.padEnd(10)} ${String(won.length).padStart(5)} galibiyet (${pct(won.length)}); ${seatText}`);
+  const won = played.filter((p) => p.seats.some((bot, seat) => bot === b && seatWon(p, seat)));
+  console.log(`    ${(b + 1 + '. ' + name).padEnd(13)} ${String(won.length).padStart(5)} galibiyet (${pct(won.length)})`);
 });
-const draws = played.filter((p) => p.result.winner === null).length;
+console.log('  Oyuncu yerine göre (denge):');
+for (let seat = 0; seat < map.players; seat++) {
+  const won = played.filter((p) => seatWon(p, seat)).length;
+  console.log(`    ${(seat + 1 + '. oyuncu').padEnd(13)} ${String(won).padStart(5)} galibiyet (${pct(won)}), takım ${teams[seat]}`);
+}
+const draws = played.filter((p) => p.result.winnerTeam === null).length;
 const timeouts = played.filter((p) => p.result.reason === 'time').length;
 console.log(`  ${'berabere'.padEnd(10)} ${String(draws).padStart(5)}`);
 console.log('');
@@ -117,7 +132,7 @@ console.log(
 );
 
 if (values.same) {
-  const distinct = new Set(played.map((p) => `${p.result.hash}:${p.result.winner}:${p.result.ticks}`));
+  const distinct = new Set(played.map((p) => `${p.result.hash}:${p.result.winnerTeam}:${p.result.ticks}`));
   const ok = distinct.size === 1;
   console.log('');
   console.log(`  Belirlenimcilik:      ${matches} maçta ${distinct.size} farklı sonuç ${ok ? '✓' : '✗ HATA'}`);

@@ -29,7 +29,10 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   6. Moral güncellenir (hareketsizlik cezası).
   7. Elenen oyuncular ve kazanan kontrol edilir.
 - **K1.4** Komutlar iki adım arasında uygulanır ve adım numarasıyla kaydedilir. Bu kayıt tekrar izleme ve ileride ağ oyunu içindir. [Biz]
-  - Aynı adım arasında gelen komutlar geliş sırasıyla uygulanır. Önce uygulanan gönderimin sıraları daha küçük kimlik alır, yani aynı adımda aynı binaya varışta önce girer. [Biz]
+  - Aynı adım arasında gelen komutlar geliş sırasıyla uygulanır. Sıra yalnızca sıraların kimlik numarasını etkiler; oyunun sonucunu değiştirmez (K1.5). Ağ oyununda sunucunun komutları hangi sırayla aldığı önemsizdir. [Biz]
+- **K1.5 Eşitlik bozucu.** Aynı adımda bir binaya birden çok sıra varırsa, adımın içinde önce varan önce girer (yürüdüğü yolun fazlası / hızı). Tam eşitlikte (ayna haritada sık) ve kulenin eşit uzaklıktaki iki oyuncunun sırası arasında seçim yaptığı durumda sıra, maçın tohumu + adım + yer numarasından karıştırılarak bulunur. [Biz]
+  - Her iki oyuncu arasında önce gelme olasılığı yarı yarıya; maçtan maça değişir.
+  - Eskiden komutu önce uygulanan taraf girerdi: aynı botlar ayna haritada %90'a varan fark yapıyordu. Döndürmeli sıra da 3-4 oyuncuda adil değildi (komşu çiftlerde 3'e 1).
 
 ## 2. Sahipler ve binalar
 
@@ -93,7 +96,7 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   - **İki yan:** düz yolu kesen ilk binanın iki yanından birer yol kurulur. İki yol, binadan (yarıçap + 35) × 1,6 önce düz çizgi üstünde ayrılır ve aynı uzaklıkta sonra yine birleşir. Kısa yanın payı = 0,5 + 0,5 × (binanın düz yola uzaklığı / (yarıçap + 35)). Bina tam ortadaysa yarı yarıya.
   - **Yarım sıralar yakından geçer:** ayrılan parçalar binayı merkezinden (yarıçap + 12) × 1,08 uzaklıktaki yayla geçer; yarım sıra bütün sıradan dar olduğu için. Kısa yan binadan zaten bu kadar uzaksa o parça düz gider.
   - **Sıra bölünür:** her sıra (en çok 8 yan yana) ayrılma noktasında ikiye bölünür: yürüyüş yönüne göre sağdaki askerler sağdan, soldakiler soldan dolanır, birleşince yine aynı sırada yürür. Kısa yana düşen asker sayısı gönderimin birikimiyle bulunur: birikim 0,5'ten başlar, her sırada sıra × pay eklenir; tam kısmı kısa yana gider ve birikimden düşülür.
-  - **İkinci yol kullanılmaz:** ayrılma ya da birleşme noktası uçlara (yarıçap + 20)'den yakınsa, ikinci yol haritadan taşıyorsa ya da kısa yoldan 1,25 kattan uzunsa. Kısa yan haritadan taşıyorsa herkes öbür yandan gider.
+  - **İkinci yol kullanılmaz:** ayrılma ya da birleşme noktası uçlara (yarıçap + 20)'den yakınsa, ikinci yol haritadan taşıyorsa, kısa yoldan 1,25 kattan uzunsa ya da dar yaylardan biri başka bir binaya (yarıçap + 30)'dan çok yaklaşıyorsa. Kısa yan haritadan taşıyorsa herkes öbür yandan gider.
   - **Yan seçimi:** dolanma yönü binadan yola doğrudur. Bina tam yolun üstündeyse harita merkezine doğru taraf seçilir; böylece ayna haritada iki taraf aynı yolu alır.
   - **Hesap:** yollar harita açılınca her bina çifti için bir kez hesaplanır. Noktalar ve uzunluklar 1e-6'ya yuvarlanır.
 - **K5.6** Hız = 60 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
@@ -114,7 +117,7 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
 
 - **K7.1** Menzil = 150 birim × seviye çarpanı; atış hızı dakikada 90 / 120 / 150 / 180. [MW2; 150 birim Biz]
 - **K7.2** Her atış 1 asker öldürür, anında. Mermi uçuşu yalnızca görseldir. [MW2; anında Biz]
-- **K7.3 Hedef:** menzildeki en yakın sıra; eşitlikte küçük kimlik. [Biz]
+- **K7.3 Hedef:** menzildeki en yakın düşman sıra. Eşit uzaklıkta aynı oyuncunun sıralarından küçük kimlikli, farklı oyuncularınkinden K1.5'in seçtiği. [Biz]
   - Sahipli kule yalnızca düşmana, tarafsız kule herkese ateş eder.
   - Kuleye saldıranlar da yanından geçenler de hedeftir. [MW2]
 - **K7.4** Atış hakkı her adım birikir; en fazla 1 atış bekletilir. Kule, içindeki asker sayısından bağımsız ateş eder. [Biz]
@@ -168,9 +171,9 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
 ## 10. Maç sonu
 
 - **K10.1** Hiç binası ve yolda askeri kalmayan oyuncu elenir. [MW2]
-- **K10.2** Tek oyuncu kalınca maç biter, o oyuncu kazanır. [MW2, Fetih modu]
+- **K10.2** Tek takım kalınca maç biter, o takım kazanır (herkes herkese karşı maçta takım = oyuncu). Elenen takım arkadaşı da kazanmış sayılır. Kimse kalmazsa berabere. [MW2, Fetih modu]
 - **K10.3** Yalnızca araçlarda (bot maçları) süre sınırı vardır. Sınır dolarsa toplam askeri fazla olan kazanır, eşitse berabere. [Biz]
-- **K10.4** Bot maçlarında botlar aynı adımda düşünür ve aynı durumu görür. Komutları sırayla uygulanır, sıra her turda bir kayar. İlk turda kimin önce oynayacağı maçın tohumundan seçilir. Sabit seçilseydi önce oynayan taraf ayna haritada ~%6 üstün başlıyordu (K1.4). [Biz]
+- **K10.4** Bot maçlarında botlar aynı adımda düşünür ve aynı durumu görür. Komutları sırayla uygulanır, sıra her turda bir kayar (K1.5'ten sonra sıra sonucu değiştirmiyor; kayma yine de duruyor). [Biz]
 
 ## 11. Komutlar
 
@@ -181,3 +184,22 @@ Oyuncu, bot ve ileride ağ aynı üç komutu kullanır. Geçersiz komut hiçbir 
 | Gönder (kaynaklar, hedef, yüzde) | Kaynaklar komutu verenin; hedef kaynaktan farklı; yüzde 25/50/75/100 |
 | Yükselt (bina) | Bina komutu verenin; boşta; seviye sınırın altında; bedel kadar asker var |
 | Dönüştür (bina, yeni tür) | Bina komutu verenin; boşta; yeni tür farklı; 30 asker var |
+
+
+## 12. Oyuncu sayısı ve takımlar
+
+- **K12.1** Maç 2, 3 ya da 4 oyuncuyla oynanır: herkes herkese karşı ya da iki takım (2'ye 2). Takımlar maç başında verilir; harita takımdan bağımsızdır. [MW2]
+
+  | Tür | Harita | Takımlar (1.–4. oyuncu) |
+  |---|---|---|
+  | 1v1 | duel-01 | 1, 2 |
+  | 3 kişi | trio-01 | 1, 2, 3 |
+  | 4 kişi | quad-01 | 1, 2, 3, 4 |
+  | 2v2 | quad-01 | 1, 2, 1, 2 (1+3 solda, 2+4 sağda) |
+
+- **K12.2 Müttefik:** aynı takımdaki oyuncu. Müttefik binasına giden sıra takviyedir: askerler binaya eklenir, bina sahibinde kalır, puan verilmez. Müttefik binası yükseltilemez, dönüştürülemez, ondan asker gönderilemez. [MW2; puansızlık Biz]
+- **K12.3** Sahipli kule müttefik sıralarına ateş etmez. Tarafsız kule herkese ateş eder. [MW2]
+- **K12.4** Moral, demirhane ve nüfus tavanı oyuncu başınadır; takımca paylaşılmaz. Müttefike giden asker varınca onun nüfusuna sayılır. [Biz]
+- **K12.5** Oyuncular tek tek elenir (K10.1). Bir takımın bütün oyuncuları elenince takım elenir; tek takım kalınca o takım kazanır (K10.2). [MW2]
+- **K12.6 Harita adaleti:** her oyuncu yeri simetriyle bir diğerine dönüşür. duel-01 ve quad-01 aynalıdır, yollar birebir eşit. trio-01 merkez etrafında 120° dönmeyle eşlenir; koordinatlar 6 basamağa yuvarlandığı için yol uzunlukları binde 5 içinde eşit. Testler bunu denetler. [Biz]
+  - Bir yolun binanın tam üstünden geçtiği (iki yanı eşit) durumlar yalnızca simetri ekseninde olabilir. Bu yüzden quad-01'in tam ortasında bina yok: köşeden köşeye çapraz yollar oradan geçer.

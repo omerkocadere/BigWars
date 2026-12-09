@@ -10,6 +10,8 @@ export interface MatchOptions {
   readonly map: MapData;
   /** Sırayla 1., 2., ... oyuncunun botu. */
   readonly bots: readonly BotFactory[];
+  /** Oyuncuların takımları (K12); verilmezse herkes herkese karşı. */
+  readonly teams?: readonly number[];
   /** Botların rastgele sayı tohumu. */
   readonly seed: number;
   /** Süre sınırı (oyun saniyesi). Dolunca en çok askeri olan kazanır (K10). */
@@ -20,7 +22,10 @@ export interface MatchOptions {
 }
 
 export interface MatchResult {
+  /** Kazanan oyuncu; takım maçında kazanan takımın en küçük kimlikli oyuncusu. */
   readonly winner: PlayerId | null;
+  /** Kazanan takım (herkes herkese karşı maçta kazanan oyuncunun kimliği). */
+  readonly winnerTeam: number | null;
   /** elimination: rakip elendi; time: süre doldu (eşitlikte winner null). */
   readonly reason: 'elimination' | 'time';
   readonly ticks: number;
@@ -46,7 +51,7 @@ export function runMatch(options: MatchOptions): MatchResult {
   if (options.bots.length !== map.players) {
     throw new Error(`"${map.name}" ${map.players} oyunculu; ${options.bots.length} bot verildi`);
   }
-  const world = new World(map, rules);
+  const world = new World(map, rules, { teams: options.teams, seed: options.seed });
   const bots = options.bots.map((make, i) => make(mulberry32(botSeed(options.seed, i))));
   const maxTicks = Math.round((options.maxSeconds ?? 600) * rules.ticksPerSecond);
   const thinkEvery = Math.max(1, options.thinkEvery ?? 10);
@@ -74,19 +79,28 @@ export function runMatch(options: MatchOptions): MatchResult {
 
   const units = world.players.map((p) => world.totalUnits(p.id));
   let winner = world.winner;
+  let winnerTeam = world.winnerTeam;
   if (!world.over) {
-    let most = -1;
+    // Süre doldu: toplam askeri en çok olan takım kazanır, eşitlikte berabere (K10.3).
+    const byTeam = new Map<number, number>();
     for (let id = 1; id < units.length; id++) {
-      if (units[id] > most) {
-        most = units[id];
-        winner = id;
-      } else if (units[id] === most) {
-        winner = null;
+      const team = world.players[id].team;
+      byTeam.set(team, (byTeam.get(team) ?? 0) + units[id]);
+    }
+    let most = -1;
+    for (const [team, n] of byTeam) {
+      if (n > most) {
+        most = n;
+        winnerTeam = team;
+      } else if (n === most) {
+        winnerTeam = null;
       }
     }
+    winner = winnerTeam === null ? null : world.players.find((p) => p.id > 0 && p.team === winnerTeam)!.id;
   }
   return {
     winner,
+    winnerTeam,
     reason: world.over ? 'elimination' : 'time',
     ticks: world.tick,
     hash: stateHash(world),

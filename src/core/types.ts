@@ -6,6 +6,8 @@ export const BUILDING_TYPES: readonly BuildingType[] = ['village', 'tower', 'for
 /** 0 = tarafsız, 1.. = oyuncular. */
 export type PlayerId = number;
 export const NEUTRAL: PlayerId = 0;
+/** Bir maçta en çok oyuncu (K12.1). */
+export const MAX_PLAYERS = 4;
 
 /** Harita dosyasındaki bina. */
 export interface MapBuilding {
@@ -24,6 +26,11 @@ export interface MapData {
   height: number;
   /** Oyuncu sayısı (tarafsız hariç). */
   players: number;
+  /**
+   * Haritanın simetri merkezi; yoksa harita ortası. Yol tam bir binanın üstünden geçiyorsa bu
+   * yana dolanır (K5.5). Üç oyunculu haritada üçgenin merkezidir.
+   */
+  center?: { x: number; y: number };
   buildings: MapBuilding[];
 }
 
@@ -60,4 +67,4 @@ export type GameEvent =
   | { kind: 'shot'; tower: number; row: number }
   | { kind: 'taskDone'; building: number }
   | { kind: 'eliminated'; player: PlayerId }
-  | { kind: 'gameOver'; winner: PlayerId | null };
+  | { kind: 'gameOver'; winner: PlayerId | null; team: number | null };

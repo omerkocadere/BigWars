@@ -204,19 +204,16 @@ describe('savaş (K6)', () => {
 
   it('1 sn içinde tekrar el değiştiren bina bir daha seviye düşmüyor (zincirleme)', () => {
     // İki oyuncu eşit uzaklıktan aynı anda 3. seviye tarafsız köye saldırıyor.
-    const w = world([
-      b('tower', 1, 1, 40, 340, 360),
-      b('village', 3, 0, 1, 640, 360),
-      b('tower', 1, 2, 40, 940, 360),
-    ]);
+    const w = world(
+      [b('tower', 1, 1, 40, 340, 360), b('village', 3, 0, 1, 640, 360), b('tower', 1, 2, 40, 940, 360)],
+      true,
+    );
     w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
     w.command({ kind: 'send', player: 2, from: [2], to: 1, percent: 100 });
     let captures = 0;
-    const ww = w;
-    for (let i = 0; i < 400 && (ww.rows.length || ww.dispatches.length); i++) {
-      const before = ww.buildings[1].owner;
-      ww.step();
-      if (ww.buildings[1].owner !== before) captures++;
+    for (let i = 0; i < 400 && (w.rows.length || w.dispatches.length); i++) {
+      w.step();
+      captures += w.events.filter((e) => e.kind === 'capture' && e.building === 1).length;
     }
     expect(captures).toBeGreaterThan(1);
     expect(w.buildings[1].level).toBe(2); // yalnızca ilk ele geçirmede düştü
@@ -329,5 +326,132 @@ describe('maç sonu (K10)', () => {
     settle(w);
     expect(w.buildings[1].owner).toBe(1);
     expect(w.buildings[1].task).toBeNull();
+  });
+});
+
+describe('çok oyunculu ve takımlar (K12)', () => {
+  /** Dört köşede birer oyuncu; köşeler hiçbir yola değmez. */
+  const corners = (p1: number, p2: number, p3: number, p4: number) => [
+    b('village', 1, 1, p1, 20, 20),
+    b('village', 1, 2, p2, 1260, 20),
+    b('village', 1, 3, p3, 20, 700),
+    b('village', 1, 4, p4, 1260, 700),
+  ];
+  const world4 = (buildings: MapBuilding[], teams?: number[], recordEvents = false) =>
+    new World({ name: 'test4', width: 1280, height: 720, players: 4, buildings }, rules, { teams, recordEvents });
+
+  it('takım verilmezse herkes herkese karşı', () => {
+    const w = world4(corners(1, 1, 1, 1));
+    expect(w.players.slice(1).map((p) => p.team)).toEqual([1, 2, 3, 4]);
+    expect(w.teamGame).toBe(false);
+    expect(w.isAlly(1, 2)).toBe(false);
+    expect(w.isAlly(1, 1)).toBe(true);
+    expect(w.isAlly(0, 0)).toBe(false);
+  });
+
+  it('müttefik binasına giden askerler takviye olur, bina sahibinde kalır', () => {
+    const w = world4([...corners(0, 1, 1, 1), b('tower', 1, 1, 20, 100, 360), b('tower', 1, 3, 5, 400, 360)], [1, 2, 1, 2]);
+    expect(w.teamGame).toBe(true);
+    expect(w.command({ kind: 'send', player: 1, from: [4], to: 5, percent: 100 })).toEqual({ ok: true });
+    settle(w);
+    expect(w.buildings[5]).toMatchObject({ owner: 3, units: 25 });
+    expect(w.players[1].points).toBe(0); // takviye puan vermez
+  });
+
+  it('kule müttefik sıralarına ateş etmez, düşman sıralarına eder', () => {
+    // Oyuncu 2'nin 4. seviye kulesi (menzil 210) yolun yanında. Müttefiki 4'ün sırası sağ geçer,
+    // düşmanı 1'in sırası vurulur.
+    const make = () =>
+      world4(
+        [...corners(1, 1, 1, 1), b('tower', 1, 1, 8, 100, 360), b('tower', 1, 4, 8, 100, 600), b('tower', 4, 2, 0, 400, 300), b('village', 1, 0, 0, 700, 360)],
+        [1, 2, 1, 2],
+      );
+    const ally = make();
+    ally.command({ kind: 'send', player: 4, from: [5], to: 7, percent: 100 });
+    settle(ally);
+    expect(ally.buildings[7]).toMatchObject({ owner: 4, units: 8 });
+    const enemy = make();
+    enemy.command({ kind: 'send', player: 1, from: [4], to: 7, percent: 100 });
+    settle(enemy);
+    expect(enemy.buildings[7].owner).toBe(0);
+  });
+
+  it('herkes herkese karşı: biri elenince maç sürer, tek oyuncu kalınca biter', () => {
+    const w = world4(corners(1, 1, 1, 1));
+    w.buildings[1].owner = 1; // 2 binasını kaybetti
+    w.step();
+    expect(w.players[2].alive).toBe(false);
+    expect(w.over).toBe(false);
+    w.buildings[2].owner = 4;
+    w.buildings[3].owner = 4;
+    w.step();
+    expect(w.over).toBe(false); // 1 ve 4 kaldı
+    w.buildings[0].owner = 4;
+    w.buildings[1].owner = 4;
+    w.step();
+    expect(w).toMatchObject({ over: true, winner: 4, winnerTeam: 4 });
+    expect(w.hasWon(4)).toBe(true);
+    expect(w.hasWon(1)).toBe(false);
+  });
+
+  it('takım maçı: bir takımın hepsi elenince biter; elenen takım arkadaşı da kazanır', () => {
+    const w = world4(corners(1, 1, 1, 1), [1, 2, 1, 2], true);
+    w.buildings[2].owner = 2; // 3 (takım 1) elendi
+    w.step();
+    expect(w.players[3].alive).toBe(false);
+    expect(w.over).toBe(false); // takım 1'de 1 hâlâ var
+    w.buildings[1].owner = 1;
+    w.buildings[2].owner = 1;
+    w.step();
+    expect(w.over).toBe(false); // takım 2'de 4 hâlâ var
+    w.buildings[3].owner = 1;
+    w.step();
+    expect(w).toMatchObject({ over: true, winner: 1, winnerTeam: 1 });
+    expect(w.events).toContainEqual({ kind: 'gameOver', winner: 1, team: 1 });
+    expect([1, 2, 3, 4].map((p) => w.hasWon(p))).toEqual([true, false, true, false]);
+  });
+
+  it('takım listesi ve oyuncu sayısı denetleniyor', () => {
+    const bs = corners(1, 1, 1, 1);
+    expect(() => world4(bs, [1, 2, 1])).toThrow(/4 oyuncu/);
+    expect(() => world4(bs, [1, 1, 1, 1])).toThrow(/iki takım/);
+    expect(() => world4(bs, [1, 2, 0, 2])).toThrow(/pozitif/);
+    const five: MapData = { name: 'b5', width: 1280, height: 720, players: 5, buildings: [...bs, b('village', 1, 5, 1, 640, 700)] };
+    expect(() => new World(five, rules)).toThrow(/2\.\.4/);
+  });
+});
+
+describe('eşitlik bozucu (K1.5)', () => {
+  const contest = (order: 'p1' | 'p2', seed: number) => {
+    const map: MapData = {
+      name: 'tie',
+      width: 1280,
+      height: 720,
+      players: 2,
+      buildings: [b('tower', 1, 1, 40, 340, 360), b('village', 3, 0, 20, 640, 360), b('tower', 1, 2, 40, 940, 360)],
+    };
+    const w = new World(map, rules, { seed });
+    const c1 = { kind: 'send', player: 1, from: [0], to: 1, percent: 100 } as const;
+    const c2 = { kind: 'send', player: 2, from: [2], to: 1, percent: 100 } as const;
+    for (const c of order === 'p1' ? [c1, c2] : [c2, c1]) w.command(c);
+    settle(w);
+    return w;
+  };
+
+  it('aynı adımdaki komutların uygulanma sırası sonucu değiştirmez', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const a = contest('p1', seed);
+      const c = contest('p2', seed);
+      expect(c.buildings.map((x) => [x.owner, x.units, x.level])).toEqual(a.buildings.map((x) => [x.owner, x.units, x.level]));
+      expect(c.players.map((p) => p.points)).toEqual(a.players.map((p) => p.points));
+    }
+  });
+
+  it('aynı anda varışta bina tohuma göre iki tarafa da eşit sıklıkta kalır', () => {
+    const owners = [0, 0, 0];
+    for (let seed = 1; seed <= 200; seed++) owners[contest('p1', seed).buildings[1].owner]++;
+    expect(owners[1] + owners[2]).toBeGreaterThan(150);
+    expect(owners[1]).toBeGreaterThan(60);
+    expect(owners[2]).toBeGreaterThan(60);
   });
 });

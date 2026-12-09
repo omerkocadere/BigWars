@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../content/maps/index.ts';
+import { MODES, MODE_IDS } from '../content/modes.ts';
 import { World } from '../core/world.ts';
 import { runMatch, type MatchOptions } from './match.ts';
 import { PRESETS, simpleBot } from './SimpleBot.ts';
@@ -52,5 +53,27 @@ describe('bot maçı', () => {
 
   it('bot sayısı haritaya uymazsa hata veriyor', () => {
     expect(() => runMatch(duel(1, { bots: [simpleBot(PRESETS.saldirgan)] }))).toThrow(/2 oyunculu/);
+  });
+});
+
+describe('çok oyunculu bot maçı (K12)', () => {
+  it.each(MODE_IDS)('%s: botlar geçersiz komut vermiyor, maç bitiyor, kazanan takım tutarlı', (id) => {
+    const mode = MODES[id];
+    for (let seed = 1; seed <= 3; seed++) {
+      const r = runMatch({
+        map: mode.map,
+        teams: mode.teams,
+        bots: mode.teams.map((_, i) => simpleBot(i % 2 ? PRESETS.ekonomist : PRESETS.saldirgan)),
+        seed,
+      });
+      expect(r.rejected).toBe(0);
+      expect(r.reason).toBe('elimination');
+      expect(r.winnerTeam).not.toBeNull();
+      expect(mode.teams[r.winner! - 1]).toBe(r.winnerTeam);
+      // Kaybeden takımların hiç askeri kalmadı.
+      mode.teams.forEach((team, i) => {
+        if (team !== r.winnerTeam) expect(r.units[i + 1]).toBe(0);
+      });
+    }
   });
 });
