@@ -1,4 +1,4 @@
-import { buildPath, samplePath, type Path, type PathSample } from './path.ts';
+import { buildRoute, samplePath, type Path, type PathSample, type Route } from './path.ts';
 import { compileRules, type Rules } from './rules.ts';
 import {
   NEUTRAL,
@@ -46,6 +46,8 @@ export interface Dispatch {
   remaining: number;
   /** Önceki sıranın yürüdüğü mesafe; rowSpacing'e ulaşınca yeni sıra çıkar. */
   gap: number;
+  /** İki yollu gönderimde sıraları paylaştıran birikim (K5.5); 0,5'ten başlar. */
+  split: number;
 }
 
 /** Yoldaki bir sıra (en fazla 8 asker). */
@@ -103,7 +105,7 @@ export class World {
   events: GameEvent[] = [];
 
   private readonly recordEvents: boolean;
-  private readonly paths: Array<Path | undefined>;
+  private readonly routes: Array<Route | undefined>;
   private nextRowId = 1;
 
   constructor(map: MapData, rules: Rules = compileRules(), options: WorldOptions = {}) {
@@ -128,7 +130,7 @@ export class World {
     for (let id = 0; id <= map.players; id++) {
       this.players.push({ id, points: 0, level: 0, idleTicks: 0, alive: id !== NEUTRAL });
     }
-    this.paths = new Array(this.buildings.length * this.buildings.length);
+    this.routes = new Array(this.buildings.length * this.buildings.length);
   }
 
   // ---------------------------------------------------------------- komutlar
@@ -174,7 +176,7 @@ export class World {
       if (n === 0 && units >= 1) n = 1;
       if (n < 1) continue;
       // gap = rowSpacing: ilk sıra bir sonraki adımda çıkar (K5.2).
-      this.dispatches.push({ owner: player, from: id, to, remaining: n, gap: this.rules.rowSpacing });
+      this.dispatches.push({ owner: player, from: id, to, remaining: n, gap: this.rules.rowSpacing, split: 0.5 });
       created++;
     }
     return created > 0 ? OK : fail('no-units');
@@ -283,7 +285,7 @@ export class World {
             d.gap -= rowSpacing;
             d.remaining -= size;
             b.units = snap(b.units - size);
-            const path = this.path(d.from, d.to);
+            const path = this.rowPath(d);
             const row: Row = {
               id: this.nextRowId++,
               owner: d.owner,
@@ -497,21 +499,40 @@ export class World {
     return this.rules.speedPerTick * this.rules.morale.levels[this.players[player].level].speed;
   }
 
-  /** İki bina arasındaki yol: aradaki binaların etrafından dolanan kırık çizgi (K5.5). */
-  path(from: number, to: number): Path {
+  /** İki bina arasındaki yol(lar): aradaki binaların etrafından kavisle dolanır (K5.5). */
+  route(from: number, to: number): Route {
     const key = from * this.buildings.length + to;
-    const cached = this.paths[key];
+    const cached = this.routes[key];
     if (cached) return cached;
     const obstacles = this.buildings.filter((b) => b.id !== from && b.id !== to);
     const r = this.rules.radius;
-    const p = buildPath(this.buildings[from], this.buildings[to], obstacles, {
+    const route = buildRoute(this.buildings[from], this.buildings[to], obstacles, {
       radius: r,
       clearance: r + PATH_MARGIN,
       centerX: this.map.width / 2,
       centerY: this.map.height / 2,
+      width: this.map.width,
+      height: this.map.height,
     });
-    this.paths[key] = p;
-    return p;
+    this.routes[key] = route;
+    return route;
+  }
+
+  /** Kısa yol (iki yol varsa askerlerin çoğunun gittiği). */
+  path(from: number, to: number): Path {
+    return this.route(from, to).paths[0];
+  }
+
+  /** Çıkan sıranın yolu: iki yol varsa sıralar `share` oranında paylaşılır (K5.5). */
+  private rowPath(d: Dispatch): Path {
+    const { paths, share } = this.route(d.from, d.to);
+    if (paths.length === 1) return paths[0];
+    d.split = snap(d.split + share);
+    if (d.split >= 1) {
+      d.split = snap(d.split - 1);
+      return paths[0];
+    }
+    return paths[1];
   }
 
   /** Sıranın haritadaki konumu. */

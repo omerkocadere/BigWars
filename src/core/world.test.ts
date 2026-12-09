@@ -147,6 +147,24 @@ describe('gönderme (K5)', () => {
     w.command({ kind: 'send', player: 1, from: [0, 1], to: 2, percent: 25 });
     expect(w.dispatches.map((d) => d.remaining)).toEqual([8, 1]); // 35×25% = 8.75 → 8; 3×25% = 0.75 → 1
   });
+
+  it('yolu kesen binanın iki yanından paylaşarak geçiyor (K5.5)', () => {
+    // Aradaki tarafsız bina düz yolun tam ortasında: sıralar sırayla iki yandan gider.
+    const w = world([b('tower', 1, 1, 40, 100, 360), b('tower', 1, 1, 0, 700, 360), b('village', 1, 0, 10, 400, 360), P2_CORNER]);
+    const route = w.route(0, 1);
+    expect(route.paths).toHaveLength(2);
+    expect(route.share).toBe(0.5);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    const used: number[] = [];
+    for (let i = 0; i < 40 && w.dispatches.length > 0; i++) {
+      const before = w.rows.length;
+      w.step();
+      for (const r of w.rows.slice(before)) used.push(route.paths.indexOf(r.path));
+    }
+    expect(used).toEqual([0, 1, 0, 1, 0]);
+    settle(w);
+    expect(w.buildings[1].units).toBe(40); // takviye: hepsi vardı
+  });
 });
 
 describe('savaş (K6)', () => {

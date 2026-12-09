@@ -87,7 +87,13 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   - Sonraki sıra, önceki sıra 20 birim yürüyünce çıkar. MW2 modelinde sıra aralığı = sıra mesafesi / hız; 20 birim bizim sabitimiz. [MW2 model, sabit Biz]
 - **K5.3** Asker binadan sıra çıkarken düşülür. Gönderilecek sayı komut anında sabitlenir. Binada o kadar asker kalmadıysa kalan tam askerler çıkar ve gönderim biter. [Biz]
 - **K5.4** Bir binadan aynı anda birden çok gönderim sürebilir; her biri kendi sırasıyla çıkar. [MW2 video] Bina el değiştirirse henüz çıkmamış gönderimler iptal olur. [Biz]
-- **K5.5** Yol, kaynak binanın kenarından hedefin kenarına giden kırık çizgidir: aradaki binaların merkezine en az yarıçap + 35 birim yaklaşır, yaklaşacaksa yanından dolanır. Engel tam yolun ortasındaysa harita merkezine doğru taraftan dolanır (ayna haritada iki taraf eşit yol alır). Yol, harita açılınca her bina çifti için bir kez hesaplanır, uzunlukları 1e-6'ya yuvarlanır. [Biz]
+- **K5.5** Yol, kaynak binanın kenarından hedefin kenarına gider ve aradaki binaların merkezine en az yarıçap + 35 birim yaklaşır; yaklaşacaksa yanından dolanır. [Biz]
+  - **Kavis:** köşeler ikinci derece eğriyle döner: köşeden en çok 45 birim önce başlar, 45 birim sonra biter, 6 parçaya bölünür.
+  - **İki yan:** düz yolu kesen ilk bina için öbür yanından ikinci bir yol kurulur. Sıralar binanın duruşuna göre paylaşılır: kısa yanın payı = 0,5 + 0,5 × (binanın düz yola uzaklığı / (yarıçap + 35)). Bina tam ortadaysa yarı yarıya gider.
+  - **Paylaşma sırası:** her gönderimin birikimi 0,5'ten başlar; her sırada pay eklenir. Birikim 1'e ulaşırsa sıra kısa yandan gider ve 1 düşülür, ulaşmazsa uzun yandan gider.
+  - **İkinci yol kullanılmaz:** haritadan taşıyorsa ya da kısa yoldan 1,25 kattan uzunsa. Kısa yan haritadan taşıyorsa herkes öbür yandan gider.
+  - **Yan seçimi:** dolanma yönü binadan yola doğrudur. Bina tam yolun üstündeyse harita merkezine doğru taraf seçilir; böylece ayna haritada iki taraf aynı yolu alır.
+  - **Hesap:** yollar harita açılınca her bina çifti için bir kez hesaplanır. Noktalar ve uzunluklar 1e-6'ya yuvarlanır.
 - **K5.6** Hız = 90 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
 - **K5.7** Yolda savaş yok: rakip sıralar birbirinin içinden geçer. Yoldaki tek tehdit kulelerdir. [MW2]
 

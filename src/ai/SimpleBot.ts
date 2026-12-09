@@ -1,5 +1,5 @@
 import { NEUTRAL, SEND_PERCENTS, type Command, type PlayerId, type SendPercent } from '../core/types.ts';
-import type { Path } from '../core/path.ts';
+import type { Path, Route } from '../core/path.ts';
 import type { Building, World } from '../core/world.ts';
 import type { Bot, BotFactory } from './bot.ts';
 
@@ -154,11 +154,12 @@ export class SimpleBot implements Bot {
       let travel = 0;
       for (const s of near) {
         if (from.length >= cfg.maxSources || sent >= need * cfg.margin + 1) break;
-        const path = world.path(s.id, t.id);
+        const route = world.route(s.id, t.id);
         const amount = sendAmount(plan.free[s.id], cfg.sendPercent);
-        // Menzilinden geçilen kulelerin öldüreceği askerler gönderilenden düşülür.
-        sent += Math.max(0, amount - towerLosses(world, me, path, speed));
-        travel += path.length;
+        // Menzilinden geçilen kulelerin öldüreceği askerler gönderilenden düşülür; iki yol varsa
+        // her yolun kaybı o yoldan gidecek pay kadar sayılır.
+        sent += Math.max(0, amount - routeLosses(world, me, route, speed));
+        travel += route.paths[0].length;
         from.push(s.id);
       }
       if (from.length === 0 || sent < need * cfg.margin + 1) continue;
@@ -243,6 +244,12 @@ function targetValue(world: World, me: PlayerId, t: Building): number {
     case 'tower':
       return 1;
   }
+}
+
+function routeLosses(world: World, me: PlayerId, route: Route, speed: number): number {
+  const main = towerLosses(world, me, route.paths[0], speed);
+  if (route.paths.length === 1) return main;
+  return route.share * main + (1 - route.share) * towerLosses(world, me, route.paths[1], speed);
 }
 
 /** Yol üzerinde bize ateş edecek kulelerin tahmini öldüreceği asker. */

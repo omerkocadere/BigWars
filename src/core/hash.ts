@@ -42,6 +42,7 @@ export function stateHash(world: World): number {
     num(d.to);
     num(d.remaining);
     num(d.gap);
+    num(d.split);
   }
   for (const r of world.rows) {
     num(r.id);

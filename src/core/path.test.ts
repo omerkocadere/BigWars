@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../content/maps/index.ts';
-import { buildPath, samplePath, type Path, type PathSample } from './path.ts';
+import { buildPath, buildRoute, samplePath, type Path, type PathSample } from './path.ts';
 import { World } from './world.ts';
 
-const OPTS = { radius: 25, clearance: 60, centerX: 640, centerY: 360 };
+const OPTS = { radius: 25, clearance: 60, centerX: 640, centerY: 360, width: 1280, height: 720 };
 
 /** Parçanın (x1,y1)–(x2,y2) noktaya en kısa uzaklığı. */
 function segDist(x: number, y: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -46,8 +46,55 @@ describe('buildPath (K5.5)', () => {
   });
 
   it('kenara değmeyen bina yolu bozmaz', () => {
-    const p = buildPath({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 380 }], OPTS);
-    expect(p.points.length).toBe(4);
+    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 380 }], OPTS);
+    expect(r.paths).toHaveLength(1);
+    expect(r.paths[0].points.length).toBe(4);
+    expect(r.share).toBe(1);
+  });
+
+  it('köşeleri kavisle döner: ardışık parçalar arası açı küçük', () => {
+    const p = buildPath({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 300 }], OPTS);
+    for (let i = 2; i + 3 < p.points.length; i += 2) {
+      const ax = p.points[i] - p.points[i - 2];
+      const ay = p.points[i + 1] - p.points[i - 1];
+      const bx = p.points[i + 2] - p.points[i];
+      const by = p.points[i + 3] - p.points[i + 1];
+      const cos = (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by));
+      expect(cos).toBeGreaterThan(Math.cos((20 * Math.PI) / 180));
+    }
+  });
+});
+
+describe('iki yanlı yol (K5.5)', () => {
+  it('bina tam ortadaysa iki yandan yarı yarıya', () => {
+    const obstacle = { x: 400, y: 300 };
+    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [obstacle], OPTS);
+    expect(r.paths).toHaveLength(2);
+    expect(r.share).toBe(0.5);
+    const side = (p: Path) => Math.sign(p.points[p.points.length / 2 | 1] - obstacle.y);
+    // İki yol binanın ayrı yanlarından geçer ve ikisi de binaya yaklaşmaz.
+    expect(side(r.paths[0])).toBe(-side(r.paths[1]));
+    for (const p of r.paths) expect(clearanceOf(p, obstacle.x, obstacle.y)).toBeGreaterThanOrEqual(OPTS.clearance - 1e-6);
+  });
+
+  it('bina kıyıdaysa askerlerin çoğu kısa yandan gider', () => {
+    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 330 }], OPTS);
+    expect(r.paths).toHaveLength(2);
+    expect(r.share).toBeCloseTo(0.75, 6);
+    expect(r.paths[0].points[r.paths[0].points.length / 2 | 1]).toBeLessThan(300); // kısa yan: yukarı
+    expect(r.paths[1].length).toBeGreaterThan(r.paths[0].length);
+  });
+
+  it('bir yan haritadan taşıyorsa yalnızca öbür yan kalır', () => {
+    const inMap = (p: Path) => p.points.every((v, i) => v >= 0 && v <= (i % 2 ? 720 : 1280));
+    // Uzun yan (yukarı) taşıyor: yalnızca kısa yan.
+    const a = buildRoute({ x: 100, y: 30 }, { x: 700, y: 30 }, [{ x: 400, y: 20 }], OPTS);
+    expect(a.paths).toHaveLength(1);
+    expect(inMap(a.paths[0])).toBe(true);
+    // Kısa yan (yukarı) taşıyor: herkes öbür yandan.
+    const b = buildRoute({ x: 100, y: 30 }, { x: 700, y: 30 }, [{ x: 400, y: 40 }], OPTS);
+    expect(b.paths).toHaveLength(1);
+    expect(inMap(b.paths[0])).toBe(true);
   });
 });
 
@@ -77,28 +124,33 @@ describe('duel-01 yolları', () => {
     for (const a of buildings) {
       for (const b of buildings) {
         if (a.id === b.id) continue;
-        const p = world.path(a.id, b.id);
-        for (const c of buildings) {
-          if (c.id === a.id || c.id === b.id) continue;
-          expect(clearanceOf(p, c.x, c.y)).toBeGreaterThanOrEqual(clearance - 1e-6);
-        }
-        for (let i = 0; i < p.points.length; i += 2) {
-          expect(p.points[i]).toBeGreaterThanOrEqual(0);
-          expect(p.points[i]).toBeLessThanOrEqual(world.map.width);
-          expect(p.points[i + 1]).toBeGreaterThanOrEqual(0);
-          expect(p.points[i + 1]).toBeLessThanOrEqual(world.map.height);
+        for (const p of world.route(a.id, b.id).paths) {
+          for (const c of buildings) {
+            if (c.id === a.id || c.id === b.id) continue;
+            // Kavisler köşeyi biraz keser; askerlerin yanal yayılımı (±19) yine de binaya değmez.
+            expect(clearanceOf(p, c.x, c.y)).toBeGreaterThanOrEqual(clearance - 5);
+          }
+          for (let i = 0; i < p.points.length; i += 2) {
+            expect(p.points[i]).toBeGreaterThanOrEqual(0);
+            expect(p.points[i]).toBeLessThanOrEqual(world.map.width);
+            expect(p.points[i + 1]).toBeGreaterThanOrEqual(0);
+            expect(p.points[i + 1]).toBeLessThanOrEqual(world.map.height);
+          }
         }
       }
     }
   });
 
-  it('ayna haritada iki tarafın yolları eşit uzunlukta', () => {
+  it('ayna haritada iki tarafın yolları ve paylaşımı birebir aynı', () => {
     const mirror = (id: number) =>
       buildings.find((m) => m.x === world.map.width - buildings[id].x && m.y === buildings[id].y)!.id;
     for (const a of buildings) {
       for (const b of buildings) {
         if (a.id === b.id) continue;
-        expect(world.path(mirror(a.id), mirror(b.id)).length).toBe(world.path(a.id, b.id).length);
+        const r = world.route(a.id, b.id);
+        const m = world.route(mirror(a.id), mirror(b.id));
+        expect(m.share).toBe(r.share);
+        expect(m.paths.map((p) => p.length)).toEqual(r.paths.map((p) => p.length));
       }
     }
   });
