@@ -250,6 +250,22 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
 - **Telefonda akıcılık (10 Ara 2026, Mali-G72):** menüdeki gizli test, 1049 asker yoldayken
   59,6 fps, takılma %0,3, kare aralığı p95 19,9 / p99 24,6 ms, işlem 6,2 / 8,2 ms. "1000 asker
   akıcı" ölçütü geçti.
+- **2, 3, 4 oyuncu ve 2v2 (K12):** menüde maç türü seçiliyor (1v1, 3 kişi, 4 kişi, 2v2).
+  - Haritalar: duel-01 ve quad-01 birebir ayna, trio-01 merkez etrafında 120° dönme.
+  - Üst çubuk oyuncu başına renkli parça. Solda sen ve müttefikin, sağda rakipler; birden çok
+    rakipte güneş satırları ve sağ alttaki çarpan satırları küçülüyor, haritaya binmiyor.
+  - Elenince "Elendin" ekranı: izle, tekrar oyna, ana menü. Takım oyununda "Takımın kazandı".
+  - Aynı tür botlarla 300'er maç, oyuncu yerine göre kazanma:
+    - 1v1: %52,7 / %47,3.
+    - 4 kişi: %22–29.
+    - 2v2: %48,7 / %51,3.
+    - 3 kişi (ekonomist): %33 / %33 / %33.
+  - **Bilinen sorun (Faz 3):** 3 kişide üç `saldirgan` botla üstteki yer %15–24 kazanıyor.
+    - Bina numaralarını ve oyuncu numaralarını değiştirmek bunu değiştirmiyor; zayıf olan hep
+      üstteki yer.
+    - Olası neden: 120° dönme kayan noktada birebir değil, yollarda piksel altı farklar kalıyor.
+      Aynı adımda varışlarda (K1.5) bu fark kazananı seçiyor olabilir.
+    - Faz 3'te bunu ölçüp düzelt.
 - **Kalan:** 5 kişilik deneme ve geri bildirim.
 
 ### Faz 3 — Yapay zekâ

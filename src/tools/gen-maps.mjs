@@ -7,19 +7,22 @@ const B = (type, level, owner, units, x, y) => ({ type, level, owner, units, x: 
 
 // ---- trio-01
 {
-  const C = { x: 640, y: 410 };
+  // Üstteki kale saatin ve güneşlerin altında kalmasın diye merkez aşağıda. Her bina çifti en az
+  // 140 aralıklı: iki binanın dolanma yayları (2 × 67) kesişmez, yollar aralarından rahat geçer.
+  const C = { x: 640, y: 418 };
   const at = (r, deg) => { const a = (deg * Math.PI) / 180; return [C.x + r * Math.sin(a), C.y - r * Math.cos(a)]; };
+  const R = { hq: 305, village: 265, inner: 165, tower: 85, forge: 225 };
   const seats = [240, 0, 120]; // 1. oyuncu sol alt, 2. üst, 3. sağ alt
   const bs = [];
-  seats.forEach((th, k) => bs.push(B('village', 2, k + 1, 40, ...at(345, th))));
+  seats.forEach((th, k) => bs.push(B('village', 2, k + 1, 40, ...at(R.hq, th))));
   for (const th of seats) {
-    bs.push(B('village', 1, 0, 10, ...at(290, th - 32)));
-    bs.push(B('village', 1, 0, 10, ...at(290, th + 32)));
-    bs.push(B('village', 2, 0, 20, ...at(175, th)));
+    bs.push(B('village', 1, 0, 10, ...at(R.village, th - 28)));
+    bs.push(B('village', 1, 0, 10, ...at(R.village, th + 28)));
+    bs.push(B('village', 2, 0, 20, ...at(R.inner, th)));
   }
   for (const th of seats) {
-    bs.push(B('tower', 1, 0, 15, ...at(100, th + 60)));
-    bs.push(B('forge', 1, 0, 20, ...at(230, th + 60)));
+    bs.push(B('tower', 1, 0, 15, ...at(R.tower, th + 60)));
+    bs.push(B('forge', 1, 0, 20, ...at(R.forge, th + 60)));
   }
   writeFileSync(`${out}/trio-01.json`, JSON.stringify({ name: 'trio-01', width: 1280, height: 720, players: 3, center: C, buildings: bs }, null, 2));
 }

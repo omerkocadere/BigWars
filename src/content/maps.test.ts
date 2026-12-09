@@ -31,7 +31,7 @@ function routesMatch(world: World, to: number[], tol: number): number {
       const r = world.route(a.id, b.id);
       const m = world.route(to[a.id], to[b.id]);
       expect(m.paths.length).toBe(r.paths.length);
-      expect(m.share).toBeCloseTo(r.share, 6);
+      expect(m.share).toBeCloseTo(r.share, 5); // dönmede yuvarlama (1e-6) payı
       const la = r.paths.map((p) => p.length).sort((x, y) => x - y);
       const lb = m.paths.map((p) => p.length).sort((x, y) => x - y);
       la.forEach((l, i) => (worst = Math.max(worst, Math.abs(l - lb[i]) / l)));
@@ -67,7 +67,7 @@ describe('haritalar', () => {
     expect(routesMatch(world, mapping(map, (x, y) => [x, map.height - y], (o) => my[o]), 0)).toBe(0);
   });
 
-  it('trio-01: merkez etrafında 120° dönme; yollar binde 5 içinde eşit', () => {
+  it('trio-01: merkez etrafında 120° dönme; yollar binde 3 içinde eşit', () => {
     const map = MAPS['trio-01'];
     const c = map.center!;
     // Testte açı kullanmak serbest; çekirdek kullanmaz.
@@ -79,7 +79,7 @@ describe('haritalar', () => {
     };
     // Saat yönünde 120°: 1 (sol alt) → 2 (üst) → 3 (sağ alt) → 1.
     const to = mapping(map, rot, (o) => (o === 0 ? 0 : (o % 3) + 1));
-    routesMatch(new World(map), to, 0.005);
+    routesMatch(new World(map), to, 0.003);
   });
 
   it('her maç türünün takım listesi haritasının oyuncu sayısına uyuyor', () => {

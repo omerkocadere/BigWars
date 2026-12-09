@@ -1,12 +1,12 @@
 import type * as Phaser from 'phaser';
 import { samplePath, type PathSample } from '../core/path.ts';
-import type { BuildingType, GameEvent, PlayerId } from '../core/types.ts';
+import type { BuildingType, GameEvent } from '../core/types.ts';
 import type { Building, World } from '../core/world.ts';
 import { UnitBlitter } from '../render/UnitBlitter.ts';
 import { UNIT_H, UNIT_W } from '../render/sprites.ts';
 import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, SHAPE, UNIT_FRAMES } from './art.ts';
 import { DEPTH } from './layout.ts';
-import { COLOR, ownerColor } from './palette.ts';
+import { COLOR, type PlayerColors } from './palette.ts';
 import { SpritePool } from './SpritePool.ts';
 
 /** Ekranın oyuncu girdisinden okuduğu seçim durumu. */
@@ -63,7 +63,7 @@ interface BuildingSprites {
  */
 export class WorldView {
   private readonly world: World;
-  private readonly you: PlayerId;
+  private readonly colors: PlayerColors;
   private readonly lines: SpritePool;
   private readonly dots: SpritePool;
   private readonly fxLines: SpritePool;
@@ -78,9 +78,9 @@ export class WorldView {
   private shots: Shot[] = [];
   private pulses: Pulse[] = [];
 
-  constructor(scene: Phaser.Scene, world: World, you: PlayerId) {
+  constructor(scene: Phaser.Scene, world: World, colors: PlayerColors) {
     this.world = world;
-    this.you = you;
+    this.colors = colors;
     const add = scene.add;
     this.lines = new SpritePool(scene, 'pixel', DEPTH.lines);
     this.dots = new SpritePool(scene, 'pip', DEPTH.fx);
@@ -115,7 +115,7 @@ export class WorldView {
         if (pos) this.shots.push({ x1: t.x, y1: t.y - 18, x2: pos.x, y2: pos.y, t: now });
       } else if (e.kind === 'capture') {
         const b = this.world.buildings[e.building];
-        this.pulses.push({ x: b.x, y: b.y, color: ownerColor(e.to, this.you), t: now });
+        this.pulses.push({ x: b.x, y: b.y, color: this.colors.of(e.to), t: now });
       }
     }
   }
@@ -138,7 +138,7 @@ export class WorldView {
     const key = `${b.owner}:${b.type}:${b.level}`;
     if (key !== s.key) {
       s.key = key;
-      const color = ownerColor(b.owner, this.you);
+      const color = this.colors.of(b.owner);
       s.body.setFrame(b.type).setTint(color);
       s.label.y = b.y + labelOffset(b.type);
       const isTower = b.type === 'tower';
@@ -234,7 +234,7 @@ export class WorldView {
       this.rowPos.set(row.id, { x: cx, y: cy });
       const px = -p.dy;
       const py = p.dx;
-      const tint = ownerColor(row.owner, this.you);
+      const tint = this.colors.of(row.owner);
       const flip = p.dx < 0;
       // Bölünmüş sıranın parçası, bütün sıradaki yerinde durur: binadan önce ve sonra iki
       // parça yan yana tek sıra gibi görünür (K5.5).

@@ -1,12 +1,16 @@
 import { NEUTRAL, type PlayerId } from '../core/types.ts';
+import type { World } from '../core/world.ts';
 
 /**
- * Renkler. Oyuncu her maçta aynı renktedir (mavi); rakipler turuncudan başlar.
+ * Renkler. Sen her maçta mavisin. Takım maçında müttefik turkuaz (mavinin yanında), rakipler
+ * sıcak renkler. Herkes herkese karşı maçta rakipler turuncu, mor, yeşil.
  * Mavi–turuncu çifti renk körlüğünde de ayırt edilir.
  */
 export const COLOR = {
   you: 0x3d7be0,
+  ally: 0x2fbfb3,
   enemies: [0xe8892b, 0xa35bd6, 0x4fb35a],
+  teamEnemies: [0xe8892b, 0xd94a5f],
   neutral: 0x9a9a9a,
   outline: 0x1a1a22,
   ground: 0x2f4a33,
@@ -26,10 +30,39 @@ export const CSS = {
   enemyText: '#ffb470',
 } as const;
 
-/** Bina ya da sıra rengi: tarafsız gri, sen mavi, rakipler sırayla. */
-export function ownerColor(owner: PlayerId, you: PlayerId): number {
-  if (owner === NEUTRAL) return COLOR.neutral;
-  if (owner === you) return COLOR.you;
-  const rank = owner < you ? owner - 1 : owner - 2;
-  return COLOR.enemies[rank % COLOR.enemies.length];
+/** Oyuncu renkleri; maç başında bir kez kurulur. İndeks = oyuncu kimliği (0 tarafsız). */
+export class PlayerColors {
+  readonly fill: number[];
+  /** Koyu zeminde okunacak açık ton (yazılar için, CSS). */
+  readonly text: string[];
+
+  constructor(world: World, you: PlayerId) {
+    this.fill = [COLOR.neutral];
+    let enemy = 0;
+    const team = world.teamGame;
+    const list = team ? COLOR.teamEnemies : COLOR.enemies;
+    for (let id = 1; id < world.players.length; id++) {
+      if (id === you) this.fill.push(COLOR.you);
+      else if (world.isAlly(id, you)) this.fill.push(COLOR.ally);
+      else this.fill.push(list[enemy++ % list.length]);
+    }
+    this.text = this.fill.map((c) => toCss(lighten(c, 0.45)));
+  }
+
+  of(owner: PlayerId): number {
+    return owner === NEUTRAL ? COLOR.neutral : this.fill[owner];
+  }
+}
+
+/** Rengi beyaza doğru `k` oranında açar. */
+export function lighten(color: number, k: number): number {
+  const ch = (shift: number) => {
+    const v = (color >> shift) & 0xff;
+    return Math.round(v + (255 - v) * k);
+  };
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+export function toCss(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
 }

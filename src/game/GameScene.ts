@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import type { Bot } from '../ai/bot.ts';
 import { PRESETS, simpleBot, type PresetName } from '../ai/SimpleBot.ts';
-import { MAPS } from '../content/maps/index.ts';
+import { MODES, type ModeId } from '../content/modes.ts';
 import { mulberry32 } from '../core/rng.ts';
 import { compileRules } from '../core/rules.ts';
 import type { Command, PlayerId } from '../core/types.ts';
@@ -10,6 +10,7 @@ import { buildAtlas } from './art.ts';
 import type { GameConfig } from './config.ts';
 import { Controls } from './Controls.ts';
 import { Hud } from './Hud.ts';
+import { PlayerColors } from './palette.ts';
 import { fitView } from './layout.ts';
 import type { MatchStart } from './MenuScene.ts';
 import { STRESS_DRIVE_EVERY, StressTest } from './StressTest.ts';
@@ -20,7 +21,6 @@ const TICK_MS = 1000 / RULES.ticksPerSecond;
 /** Sekme arka plandayken biriken süre bir anda oynatılmasın. */
 const MAX_FRAME_MS = 250;
 const YOU: PlayerId = 1;
-const BOT: PlayerId = 2;
 
 declare global {
   interface Window {
@@ -30,13 +30,14 @@ declare global {
 }
 
 /**
- * Maç: sen (mavi, 1. oyuncu) bota karşı. Çekirdek sabit adımla (saniyede 20) ilerler;
- * ekran adımlar arasında yürüyüşü yumuşatır. Uygulama arka plana geçince maç duraklar.
+ * Maç: sen (mavi, 1. oyuncu) ve diğer yerlerde botlar (K12). Çekirdek sabit adımla (saniyede 20)
+ * ilerler; ekran adımlar arasında yürüyüşü yumuşatır. Uygulama arka plana geçince maç duraklar.
  */
 export class GameScene extends Phaser.Scene {
   private readonly config: GameConfig;
   private world!: World;
-  private bot!: Bot;
+  /** Botlar: oyuncu kimliği ve beyni. Takım arkadaşı da bottur. */
+  private bots: Array<{ player: PlayerId; bot: Bot }> = [];
   /** Gösteri ayarında senin yerine oynayan bot. */
   private autopilot: Bot | null = null;
   /** Performans testi açıksa yükü süren ve ölçen nesne; botlar o sırada oynamaz. */
@@ -45,37 +46,54 @@ export class GameScene extends Phaser.Scene {
   private controls!: Controls;
   private hud!: Hud;
   private botName: PresetName = 'ekonomist';
+  private mode: ModeId = 'duel';
   private acc = 0;
   private paused = false;
   private ended = false;
+  /** Sen elendiğinde bir kez gösterilen panel. */
+  private eliminatedShown = false;
 
   constructor(config: GameConfig) {
     super('game');
     this.config = config;
   }
 
-  /** Menüden gelen rakip seçimi; adresle doğrudan açılınca adres ayarları geçerli. */
+  /** Menüden gelen seçimler; adresle doğrudan açılınca adres ayarları geçerli. */
   create(data: Partial<MatchStart> = {}): void {
     buildAtlas(this);
     fitView(this);
-    this.world = new World(MAPS[this.config.map], RULES, { recordEvents: true });
     const stress = data.stress ?? this.config.stress;
-    this.stress = stress
-      ? new StressTest(this, this.world, () => this.scene.start('menu'), () => this.scene.restart({ bot: this.botName, stress: true }))
-      : null;
+    this.mode = stress ? 'duel' : (data.mode ?? this.config.mode);
     this.botName = data.bot ?? this.config.bot;
-    this.bot = simpleBot(PRESETS[this.botName])(mulberry32(this.config.seed));
+    const mode = MODES[this.mode];
+    // Her maç yeni tohum (adresle sabitlenebilir): botlar ve eşitlik bozucu (K1.5).
+    const seed = data.seed ?? this.config.seed;
+    this.world = new World(mode.map, RULES, { recordEvents: true, teams: mode.teams, seed });
+    const start: MatchStart = { bot: this.botName, mode: this.mode, stress };
+    this.stress = stress
+      ? new StressTest(this, this.world, () => this.scene.start('menu'), () => this.scene.restart(start))
+      : null;
+    // Rakipler seçilen botla, takım arkadaşı ekonomistle oynar.
+    this.bots = [];
+    for (let id = 1; id < this.world.players.length; id++) {
+      if (id === YOU) continue;
+      const preset = this.world.isAlly(id, YOU) ? 'ekonomist' : this.botName;
+      this.bots.push({ player: id, bot: simpleBot(PRESETS[preset])(mulberry32(seed + id)) });
+    }
     const { demo } = this.config;
-    this.autopilot = demo ? simpleBot(PRESETS[demo])(mulberry32(this.config.seed + 1)) : null;
+    this.autopilot = demo ? simpleBot(PRESETS[demo])(mulberry32(seed + 101)) : null;
     this.acc = 0;
     this.paused = false;
     this.ended = false;
-    this.view = new WorldView(this, this.world, YOU);
-    this.hud = new Hud(this, this.world, YOU, {
+    this.eliminatedShown = false;
+    const colors = new PlayerColors(this.world, YOU);
+    this.view = new WorldView(this, this.world, colors);
+    this.hud = new Hud(this, this.world, YOU, colors, {
       command: (cmd) => this.issue(cmd),
       pause: () => this.pause(),
       resume: () => this.resume(),
-      restart: () => this.scene.restart({ bot: this.botName, stress } satisfies MatchStart),
+      // Yeniden başlarken yeni tohum: aynı maç birebir tekrar etmesin.
+      restart: () => this.scene.restart({ ...start, seed: newSeed() } satisfies MatchStart),
       mainMenu: () => this.scene.start('menu'),
     });
     this.controls = new Controls(this, this.world, YOU, {
@@ -119,7 +137,9 @@ export class GameScene extends Phaser.Scene {
         if (this.stress) {
           if (w.tick % STRESS_DRIVE_EVERY === 0) this.stress.drive();
         } else if (w.tick % this.config.thinkEvery === 0) {
-          if (w.players[BOT].alive) for (const cmd of this.bot.think(w, BOT)) w.command(cmd);
+          for (const { player, bot } of this.bots) {
+            if (w.players[player].alive) for (const cmd of bot.think(w, player)) w.command(cmd);
+          }
           if (this.autopilot && w.players[YOU].alive) for (const cmd of this.autopilot.think(w, YOU)) w.command(cmd);
         }
         w.step();
@@ -136,11 +156,20 @@ export class GameScene extends Phaser.Scene {
     if (w.over && !this.ended) {
       this.ended = true;
       this.controls.cancel();
-      this.hud.showGameOver(w.winner === null ? null : w.winner === YOU);
+      this.hud.showGameOver(w.winnerTeam === null ? 'draw' : w.hasWon(YOU) ? 'won' : 'lost');
+    } else if (!w.over && !w.players[YOU].alive && !this.eliminatedShown) {
+      this.eliminatedShown = true;
+      this.controls.cancel();
+      this.hud.showEliminated();
     }
   }
 
   private issue(cmd: Command): void {
     this.world.command(cmd);
   }
+}
+
+/** Yeni maç tohumu (32 bit). */
+function newSeed(): number {
+  return Math.floor(Math.random() * 2 ** 31);
 }

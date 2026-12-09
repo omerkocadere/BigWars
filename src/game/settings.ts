@@ -1,5 +1,5 @@
-/** Cihazda kalan küçük ayarlar (seçilen rakip, kılavuz görüldü mü). Depolama yoksa sessizce geçer. */
-type SettingKey = 'bot' | 'guideSeen';
+/** Cihazda kalan küçük ayarlar (seçilen rakip ve maç türü, kılavuz görüldü mü). Depolama yoksa sessizce geçer. */
+type SettingKey = 'bot' | 'mode' | 'guideSeen';
 
 const PREFIX = 'bigwars.';
 

@@ -80,6 +80,8 @@ const SPLIT_LEAD = 1.6;
 const SPLIT_MARGIN = 20;
 /** Kavisler köşeyi en çok bu kadar keser; ayrılan yolların başka binalara uzaklık denetiminde pay. */
 const CORNER_CUT = 5;
+/** Bundan yakın iki köşe aynı köşedir. */
+const SAME_POINT = 0.5;
 /** Kare: `**` yerine çarpma (K1.2: üs alma kullanılmaz). */
 const sq = (v: number) => v * v;
 /** Çekirdekteki gibi 1e-6'ya yuvarlar: ayna haritada iki tarafın yolu birebir aynı uzunlukta olur. */
@@ -178,9 +180,20 @@ function finish(corners: number[], o: PathOptions): Path {
   const n = corners.length;
   trimEnd(corners, 0, 2, o.radius);
   trimEnd(corners, n - 2, n - 4, o.radius);
+  // Art arda iki dolanma uç uca değince aynı köşe, kayan nokta payıyla iki kez çıkar. Kavislemeden
+  // önce birleştir: yoksa köşenin kavislenmesi bu paya kalır ve simetrik yollar ayrışır.
+  const merged = [corners[0], corners[1]];
+  for (let i = 2; i < n; i += 2) {
+    const k = merged.length;
+    if (Math.abs(corners[i] - merged[k - 2]) < SAME_POINT && Math.abs(corners[i + 1] - merged[k - 1]) < SAME_POINT) {
+      if (i === n - 2) merged.splice(k - 2, 2, corners[i], corners[i + 1]); // uç noktası aynen kalır
+      continue;
+    }
+    merged.push(corners[i], corners[i + 1]);
+  }
   // Yuvarla; art arda iki kavis uç uca değiyorsa aynı nokta iki kez çıkar: tekini at.
   const points: number[] = [];
-  const raw = round(corners);
+  const raw = round(merged);
   for (let i = 0; i < raw.length; i += 2) {
     const x = snap(raw[i]);
     const y = snap(raw[i + 1]);
