@@ -1,8 +1,10 @@
 import * as Phaser from 'phaser';
 import type { PresetName } from '../ai/SimpleBot.ts';
 import { isModeId, MODE_IDS, MODES, type ModeId } from '../content/modes.ts';
+import type { BuildingType } from '../core/types.ts';
 import { ART_SCALE, ATLAS, buildAtlas, UNIT_FRAMES } from './art.ts';
 import type { GameConfig } from './config.ts';
+import { addBuildingArt, addGround } from './ground.ts';
 import { showGuide } from './Guide.ts';
 import { DEPTH, fitView, VIEW } from './layout.ts';
 import { COLOR, CSS } from './palette.ts';
@@ -112,30 +114,33 @@ export class MenuScene extends Phaser.Scene {
     showGuide(this, 'Anladım, başla', () => this.scene.start('game', start));
   }
 
-  /** Arka plan: soluk binalar ve askerler (maç haritasına benzemesi gerekmez). */
+  /** Arka plan: çimen, iki yanda binalar ve yürüyen askerler (maç haritasına benzemesi gerekmez). */
   private decorate(): void {
-    const pieces: Array<[string, number, number, number]> = [
-      ['village', 150, 420, COLOR.you],
-      ['tower', 260, 600, COLOR.you],
-      ['village', 1130, 420, COLOR.enemies[0]],
-      ['forge', 1020, 600, COLOR.enemies[0]],
-      ['village', 120, 640, COLOR.neutral],
-      ['village', 1160, 640, COLOR.neutral],
+    const pieces: Array<[BuildingType, number, number, number]> = [
+      ['village', 150, 400, COLOR.you],
+      ['tower', 262, 585, COLOR.you],
+      ['village', 1130, 400, COLOR.enemies[0]],
+      ['forge', 1018, 585, COLOR.enemies[0]],
+      ['village', 110, 640, COLOR.neutral],
+      ['village', 1170, 640, COLOR.neutral],
     ];
-    for (const [frame, x, y, tint] of pieces) {
-      this.add.image(x, y, ATLAS, frame).setScale(ART_SCALE).setTint(tint).setAlpha(0.55).setDepth(DEPTH.bodies);
+    addGround(this, 'menu', pieces.map(([, x, y]) => ({ x, y })));
+    for (const [type, x, y, tint] of pieces) {
+      for (const image of addBuildingArt(this, type, x, y, tint)) image.setDepth(DEPTH.bodies);
     }
+    // Soldan mavi muhafızlar, sağdan turuncu şövalyeler yürür (menüde biraz büyük).
+    const big = ART_SCALE * 1.5;
     for (let k = 0; k < 6; k++) {
       this.add
-        .image(200 + k * 9, 470 + k * 16, ATLAS, UNIT_FRAMES[k % UNIT_FRAMES.length])
+        .image(192 + k * 12, 446 + k * 21, ATLAS, UNIT_FRAMES[2][k % 4])
+        .setScale(big)
         .setTint(COLOR.you)
-        .setAlpha(0.7)
         .setDepth(DEPTH.units);
       this.add
-        .image(1080 - k * 9, 470 + k * 16, ATLAS, UNIT_FRAMES[(k + 2) % UNIT_FRAMES.length])
+        .image(1088 - k * 12, 446 + k * 21, ATLAS, UNIT_FRAMES[3][(k + 2) % 4])
+        .setScale(big)
         .setTint(COLOR.enemies[0])
         .setFlipX(true)
-        .setAlpha(0.7)
         .setDepth(DEPTH.units);
     }
   }

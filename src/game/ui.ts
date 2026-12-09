@@ -25,8 +25,8 @@ export class RoundButton {
 
   constructor(scene: Phaser.Scene, x: number, y: number, radius: number, label: string, size: number, depth: number, onPress: () => void) {
     this.disc = scene.add
-      .image(x, y, ATLAS, 'village')
-      .setScale((ART_SCALE * radius) / SHAPE.village)
+      .image(x, y, ATLAS, 'disc')
+      .setScale((ART_SCALE * radius) / SHAPE.disc)
       .setTint(COLOR.panel)
       .setDepth(depth);
     this.ring = scene.add
@@ -129,6 +129,13 @@ export class Overlay {
     const img = this.scene.add.image(x, y, ATLAS, frame).setDepth(DEPTH.modal + 1);
     this.parts.push(img);
     return img;
+  }
+
+  /** Başka yerde yaratılmış nesneyi panele katar: panelle birlikte görünür ve yok olur. */
+  adopt<T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Depth>(obj: T): T {
+    obj.setDepth(DEPTH.modal + 1);
+    this.parts.push(obj);
+    return obj;
   }
 
   button(x: number, y: number, w: number, h: number, label: string, color: number, onPress: () => void): PanelButton {

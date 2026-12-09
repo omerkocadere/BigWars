@@ -1,36 +1,35 @@
 import type * as Phaser from 'phaser';
+import type { BuildingType } from '../core/types.ts';
+import { TIER_NAMES } from '../render/medieval.ts';
 import { ART_SCALE } from './art.ts';
+import { addBuildingArt } from './ground.ts';
 import { VIEW } from './layout.ts';
 import { COLOR, CSS } from './palette.ts';
 import { Overlay, textStyle } from './ui.ts';
 
 /** Kısa kılavuz: binalar, moral, çarpanlar ve kontroller. Kurallar: docs/kurallar.md */
-const BLOCKS = [
+const BLOCKS: ReadonlyArray<{ art: BuildingType | 'sun'; title: string; body: string }> = [
   {
-    frame: 'village',
-    tint: COLOR.you,
+    art: 'village',
     title: 'Köy',
     body: 'Asker üretir. Yükselttikçe daha hızlı üretir ve daha çok asker alır.',
   },
   {
-    frame: 'tower',
-    tint: COLOR.you,
+    art: 'tower',
     title: 'Kule',
     body: 'Asker üretmez. Menziline giren düşman askerlerini tek tek vurur ve zor düşer. Yükseltince menzili ve atış hızı artar.',
   },
   {
-    frame: 'forge',
-    tint: COLOR.you,
+    art: 'forge',
     title: 'Demirhane',
-    body: 'Asker üretmez. Tüm askerlerinin saldırısını ve tüm binalarının savunmasını artırır. En çok 4 tanesi sayılır, ilki en çok etkiyi verir.',
+    body: `Saldırını ve savunmanı artırır (en çok 4 sayılır). Her demirhanede askerlerin gelişir: ${TIER_NAMES.join(' → ')}.`,
   },
   {
-    frame: 'village',
-    tint: COLOR.sun,
+    art: 'sun',
     title: 'Moral (güneşler)',
     body: 'Düşman öldürüp bina aldıkça güneş dolar. Her güneş saldırı, savunma ve hızı artırır. Asker kaybetmek ve uzun süre hiçbir şey yapmamak puan düşürür.',
   },
-] as const;
+];
 
 const STATS =
   'Alt köşelerde senin (solda) ve rakibin (sağda) savunma, saldırı ve hız yüzdeleri yazar. ' +
@@ -69,7 +68,8 @@ export function showGuide(scene: Phaser.Scene, buttonLabel: string, onClose: () 
   BLOCKS.forEach((b, i) => {
     const x = COL[i % 2];
     const y = ROW[Math.floor(i / 2)];
-    o.image(x + 28, y + 30, b.frame).setScale(ART_SCALE * (b.tint === COLOR.sun ? 0.8 : 1)).setTint(b.tint);
+    if (b.art === 'sun') o.image(x + 28, y + 30, 'disc').setScale(ART_SCALE * 0.8).setTint(COLOR.sun);
+    else for (const img of addBuildingArt(scene, b.art, x + 28, y + 34, COLOR.you, 0.85)) o.adopt(img);
     o.text(x + 72, y, b.title, { ...textStyle(24), align: 'left' }).setOrigin(0);
     o.text(x + 72, y + 34, b.body, body(19, WRAP)).setOrigin(0);
   });

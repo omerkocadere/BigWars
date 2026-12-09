@@ -1,6 +1,7 @@
 import type * as Phaser from 'phaser';
 import { BUILDING_TYPES, NEUTRAL, SEND_PERCENTS, type BuildingType, type Command, type PlayerId, type SendPercent } from '../core/types.ts';
 import type { Building, World } from '../core/world.ts';
+import { TIER_NAMES, tierFor } from '../render/medieval.ts';
 import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, SHAPE } from './art.ts';
 import { COLOR, CSS, type PlayerColors } from './palette.ts';
 import { showGuide } from './Guide.ts';
@@ -76,6 +77,9 @@ export class Hud {
   private readonly enemyStats: Array<{ player: PlayerId; text: Phaser.GameObjects.Text }>;
   private readonly percentButtons: Array<{ p: SendPercent; button: RoundButton }>;
   private readonly info: Phaser.GameObjects.Text;
+  /** Askerlerinin gelişip zayıfladığını bildiren kısa yazı ve son bildirilen aşama. */
+  private readonly tierNote: Phaser.GameObjects.Text;
+  private shownTier = 0;
   private infoBuilding: number | null = null;
   private menuBuilding: number | null = null;
   private menuKey = '';
@@ -113,15 +117,15 @@ export class Hud {
       const x0 = side === 1 ? SUN.x : W - (many ? SUN.enemyX : SUN.x);
       const suns = Array.from({ length: sunCount }, (_, i) =>
         add
-          .image(x0 + side * i * gap, y, ATLAS, 'village')
-          .setScale((ART_SCALE * r) / SHAPE.village)
+          .image(x0 + side * i * gap, y, ATLAS, 'disc')
+          .setScale((ART_SCALE * r) / SHAPE.disc)
           .setDepth(DEPTH.hud),
       );
       // İkiden çok oyuncuda her satırın başında oyuncunun rengi.
       if (this.friends.length + this.enemies.length > 2) {
         add
-          .image(x0 - side * (r + 10), y, ATLAS, 'village')
-          .setScale((ART_SCALE * 5) / SHAPE.village)
+          .image(x0 - side * (r + 10), y, ATLAS, 'disc')
+          .setScale((ART_SCALE * 5) / SHAPE.disc)
           .setTint(colors.of(player))
           .setDepth(DEPTH.hud);
       }
@@ -160,12 +164,14 @@ export class Hud {
       .text(0, 0, '', { ...textStyle(16), align: 'left', backgroundColor: '#14161cdd', padding: { x: 12, y: 8 } })
       .setDepth(DEPTH.overlay)
       .setVisible(false);
+    this.tierNote = add.text(W / 2, 104, '', textStyle(26, CSS.sunText)).setOrigin(0.5).setDepth(DEPTH.overlay).setAlpha(0);
   }
 
   update(): void {
     this.drawBar();
     this.updatePercent();
     this.updateStats();
+    this.updateTier();
     this.updateMenu();
     this.updateInfo();
   }
@@ -228,7 +234,22 @@ export class Hud {
     const w = this.world;
     const pct = (v: number) => `%${Math.round(v * 100)}`;
     const speed = w.rules.morale.levels[w.players[player].level].speed;
-    return `Savunma ${pct(w.playerDefense(player))}   Saldırı ${pct(w.attackMultiplier(player))}   Hız ${pct(speed)}`;
+    const tier = TIER_NAMES[tierFor(w.forgeCount(player))];
+    return `${tier}   Savunma ${pct(w.playerDefense(player))}   Saldırı ${pct(w.attackMultiplier(player))}   Hız ${pct(speed)}`;
+  }
+
+  /** Demirhane alınca ya da kaybedilince askerlerinin yeni aşamasını kısa süre gösterir. */
+  private updateTier(): void {
+    const tier = tierFor(this.world.forgeCount(this.you));
+    if (tier === this.shownTier) return;
+    const up = tier > this.shownTier;
+    this.shownTier = tier;
+    const note = this.tierNote;
+    note.setText(up ? `Askerlerin gelişti: ${TIER_NAMES[tier]}` : `Askerlerin geriledi: ${TIER_NAMES[tier]}`);
+    note.setColor(up ? CSS.sunText : CSS.dim).setAlpha(1).setScale(up ? 1.15 : 1);
+    this.scene.tweens.killTweensOf(note);
+    this.scene.tweens.add({ targets: note, scale: 1, duration: 250, ease: 'Back.Out' });
+    this.scene.tweens.add({ targets: note, alpha: 0, delay: 2200, duration: 600 });
   }
 
   // ---------------------------------------------------------------- bina menüsü
@@ -406,7 +427,7 @@ function describe(world: World, you: PlayerId, b: Building): string {
     const lvl = r.tower.levels[b.level - 1];
     lines.push(`Menzil ${Math.round(lvl.range)} · Saniyede ${num(lvl.shotsPerTick * r.ticksPerSecond)} atış`);
   }
-  if (b.type === 'forge') lines.push('Tüm binalarına saldırı ve savunma bonusu');
+  if (b.type === 'forge') lines.push('Saldırı ve savunma bonusu; askerlerin gelişir');
   lines.push(`Savunma %${Math.round(world.defenseMultiplier(b) * 100)}`);
   if (b.task?.kind === 'upgrade') lines.push(`Yükseltiliyor → Seviye ${b.level + 1}`);
   if (b.task?.kind === 'convert') lines.push(`Dönüşüyor → ${TYPE_NAME[b.task.to]}`);

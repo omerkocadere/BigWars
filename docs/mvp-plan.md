@@ -314,6 +314,21 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
 - Tüm gri kutular yerini gerçek görsele bıraktı.
 - Ucuz telefonda hâlâ akıcı.
 
+**Durum (10 Ara 2026): orta çağ teması, ilk hâli.** Tema kararı: orta çağ savaşçıları
+(kullanıcı isteği). Her şey kodla tuvale çiziliyor (`src/render/medieval.ts`); dosya yok.
+- **Binalar:**
+  - Köy: ahşap kulübe. Kule: taş gözcü kulesi. Demirhane: ocaklı taş atölye.
+  - Çatı ve flama sahibin renginde. Sahipli demirhanenin bacası tüter.
+- **Askerler:** demirhane sayısıyla gelişir: Köylü (sopa) → Mızrakçı → Muhafız (yuvarlak
+  kalkan) → Şövalye (sorguç, pelerin) → Paladin (flamalı mızrak).
+  - Aşama sol altta yazar. Değişince ekranda kısa bir bildirim çıkar.
+- **Zemin:** çimen, ot, çiçek, taş, çalı, kenarda ağaçlar.
+  - Binaların altı toprak.
+  - Bina aralarına ve arayüzün altına süs konmaz.
+- **Ölçüm:** 1072 asker, masaüstünde işlemci 4 kat yavaşlatılmış: 59,9 fps, kare başına
+  işlem ortalama 7,5 ms. Telefonda yeniden ölçülecek.
+- **Kalan:** ses, efektlerin cilası, İngilizce metin.
+
 ### Faz 6 — Mobil sürüm ve kapalı beta (MVP'nin sonu)
 **Amaç:** Gerçek oyuncularla gerçek telefonlarda doğrulamak.
 - **Sürüm:**

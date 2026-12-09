@@ -7,6 +7,7 @@ export const VIEW = { w: 1280, h: 720 } as const;
 export const RENDER_SCALE = 1.5;
 
 export const DEPTH = {
+  ground: 0,
   ranges: 1,
   lines: 2,
   bodies: 3,

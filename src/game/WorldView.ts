@@ -1,10 +1,10 @@
 import type * as Phaser from 'phaser';
 import { samplePath, type PathSample } from '../core/path.ts';
-import type { BuildingType, GameEvent } from '../core/types.ts';
+import type { GameEvent } from '../core/types.ts';
 import type { Building, World } from '../core/world.ts';
+import { CHIMNEY, LABEL_Y, PIP_Y, tierFor, WARRIOR } from '../render/medieval.ts';
 import { UnitBlitter } from '../render/UnitBlitter.ts';
-import { UNIT_H, UNIT_W } from '../render/sprites.ts';
-import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, SHAPE, UNIT_FRAMES } from './art.ts';
+import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin, DIGIT_FONT, DIGIT_SIZE, HD, SHAPE, UNIT_FRAMES } from './art.ts';
 import { DEPTH } from './layout.ts';
 import { COLOR, type PlayerColors } from './palette.ts';
 import { SpritePool } from './SpritePool.ts';
@@ -27,6 +27,8 @@ const CAPTURE_MS = 550;
 const MAX_PIPS = 5;
 /** İlerleme halkasındaki nokta sayısı (yükseltme/dönüşüm). */
 const PROGRESS_DOTS = 16;
+/** Baca dumanı: her demirhanede kaç bulut, bir bulutun ömrü (ms) ve yükselişi. */
+const SMOKE = { puffs: 3, ms: 1800, rise: 24 } as const;
 
 interface Shot {
   x1: number;
@@ -47,7 +49,9 @@ interface Pulse {
 interface BuildingSprites {
   readonly range: Phaser.GameObjects.Image;
   readonly ring: Phaser.GameObjects.Image;
-  readonly body: Phaser.GameObjects.Image;
+  /** Binanın kendi renkli çizimi ve üstünde sahibin rengine boyanan katman (çatı, flama). */
+  readonly art: Phaser.GameObjects.Image;
+  readonly paint: Phaser.GameObjects.Image;
   readonly pips: Phaser.GameObjects.Image[];
   readonly label: Phaser.GameObjects.BitmapText;
   /** Son çizilen durum; yalnızca değişince güncellenir. */
@@ -56,8 +60,9 @@ interface BuildingSprites {
 }
 
 /**
- * Çekirdeği çizer; hiçbir kuralı değiştirmez. Binalar atlastaki şekil resimleri
- * (köy daire, kule üçgen, demirhane kare), askerler tek Blitter'da ayrı ayrı çizilir.
+ * Çekirdeği çizer; hiçbir kuralı değiştirmez. Binalar atlastaki iki katmanlı resimler
+ * (köy kulübe, kule gözcü kulesi, demirhane atölye); askerler tek Blitter'da ayrı ayrı
+ * çizilir ve sahiplerinin demirhane sayısına göre gelişir (köylüden paladine).
  * Graphics kullanılmaz: Phaser 4'te her karede yeniden üçgenlenip pahalı. Çizgiler, halkalar
  * ve noktalar havuzdaki resimlerdir.
  */
@@ -68,10 +73,14 @@ export class WorldView {
   private readonly dots: SpritePool;
   private readonly fxLines: SpritePool;
   private readonly fxRings: SpritePool;
+  private readonly smoke: SpritePool;
   private readonly sprites: BuildingSprites[];
   private readonly blitter: UnitBlitter;
   private readonly bobs: Phaser.GameObjects.Bob[] = [];
-  private readonly frames: Phaser.Textures.Frame[];
+  /** Asker kareleri [aşama][yürüme karesi]. */
+  private readonly frames: Phaser.Textures.Frame[][];
+  /** Oyuncu başına bu karedeki asker aşaması (demirhane sayısı). */
+  private readonly tiers: number[];
   /** Son çizilen sıra konumları; o adımda ölen sıraya ateşi çizmek için. */
   private readonly rowPos = new Map<number, { x: number; y: number }>();
   private readonly sample: PathSample = { x: 0, y: 0, dx: 0, dy: 0 };
@@ -86,14 +95,16 @@ export class WorldView {
     this.dots = new SpritePool(scene, 'pip', DEPTH.fx);
     this.fxLines = new SpritePool(scene, 'pixel', DEPTH.fx);
     this.fxRings = new SpritePool(scene, 'ring', DEPTH.fx);
+    // Askerler 2 kat çözünürlükte çizilir; Blitter ölçeklenmediği için yarım ölçekli kabın içinde.
     this.blitter = new UnitBlitter(scene, 0, 0, ATLAS);
-    add.existing(this.blitter);
-    this.blitter.setDepth(DEPTH.units);
-    this.frames = UNIT_FRAMES.map((name) => scene.textures.getFrame(ATLAS, name));
+    add.container(0, 0, [this.blitter]).setScale(ART_SCALE).setDepth(DEPTH.units);
+    this.frames = UNIT_FRAMES.map((tier) => tier.map((name) => scene.textures.getFrame(ATLAS, name)));
+    this.tiers = world.players.map(() => 0);
     this.sprites = world.buildings.map((b) => ({
       range: add.image(b.x, b.y, ATLAS, 'range').setDepth(DEPTH.ranges).setAlpha(0.35),
       ring: add.image(b.x, b.y, ATLAS, 'ring').setScale(ART_SCALE).setDepth(DEPTH.bodies),
-      body: add.image(b.x, b.y, ATLAS, b.type).setScale(ART_SCALE).setDepth(DEPTH.bodies),
+      art: add.image(b.x, b.y, ATLAS, buildingFrame(b.type, 'art')).setScale(ART_SCALE).setDepth(DEPTH.bodies),
+      paint: add.image(b.x, b.y, ATLAS, buildingFrame(b.type, 'paint')).setScale(ART_SCALE).setDepth(DEPTH.bodies),
       pips: Array.from({ length: MAX_PIPS }, () => add.image(b.x, b.y, ATLAS, 'pip').setScale(ART_SCALE).setDepth(DEPTH.bodies)),
       label: add
         .bitmapText(b.x, b.y, DIGIT_FONT, '', DIGIT_SIZE)
@@ -103,6 +114,7 @@ export class WorldView {
       key: '',
       units: -1,
     }));
+    this.smoke = new SpritePool(scene, 'puff', DEPTH.bodies);
   }
 
   /** Son adımların olaylarından efekt üretir. */
@@ -112,7 +124,7 @@ export class WorldView {
         const t = this.world.buildings[e.tower];
         const row = this.world.rows.find((r) => r.id === e.row);
         const pos = row ? this.world.rowPosition(row) : this.rowPos.get(e.row);
-        if (pos) this.shots.push({ x1: t.x, y1: t.y - 18, x2: pos.x, y2: pos.y, t: now });
+        if (pos) this.shots.push({ x1: t.x, y1: t.y - 14, x2: pos.x, y2: pos.y, t: now });
       } else if (e.kind === 'capture') {
         const b = this.world.buildings[e.building];
         this.pulses.push({ x: b.x, y: b.y, color: this.colors.of(e.to), t: now });
@@ -139,13 +151,15 @@ export class WorldView {
     if (key !== s.key) {
       s.key = key;
       const color = this.colors.of(b.owner);
-      s.body.setFrame(b.type).setTint(color);
-      s.label.y = b.y + labelOffset(b.type);
+      const o = buildingOrigin(b.type);
+      s.art.setFrame(buildingFrame(b.type, 'art')).setOrigin(o.x, o.y);
+      s.paint.setFrame(buildingFrame(b.type, 'paint')).setOrigin(o.x, o.y).setTint(color);
+      s.label.y = b.y + LABEL_Y[b.type];
       const isTower = b.type === 'tower';
       s.range.setVisible(isTower).setTint(color);
       if (isTower) s.range.setScale(this.world.rules.tower.levels[b.level - 1].range / SHAPE.range);
       const pips = b.type === 'forge' ? 0 : b.level; // demirhanenin seviyesi yok
-      const y = b.y - this.world.rules.radius - (isTower ? 18 : 12);
+      const y = b.y + PIP_Y[b.type];
       s.pips.forEach((p, i) => p.setVisible(i < pips).setPosition(b.x + (i - (pips - 1) / 2) * 9, y));
     }
     const n = Math.floor(b.units); // K2.2: ekranda aşağı yuvarlanır
@@ -223,6 +237,7 @@ export class WorldView {
     const list = this.blitter.drawList;
     list.length = 0;
     this.rowPos.clear();
+    for (let p = 1; p < this.tiers.length; p++) this.tiers[p] = tierFor(this.world.forgeCount(p));
     let used = 0;
     for (const row of this.world.rows) {
       const { path } = row;
@@ -235,19 +250,22 @@ export class WorldView {
       const px = -p.dy;
       const py = p.dx;
       const tint = this.colors.of(row.owner);
+      const frames = this.frames[this.tiers[row.owner]];
       const flip = p.dx < 0;
+      // Çevrilen karede ayaklar öbür yana düşer; ayak hep yolun üstünde kalsın.
+      const footX = (flip ? WARRIOR.w - WARRIOR.footX : WARRIOR.footX) * HD;
       // Bölünmüş sıranın parçası, bütün sıradaki yerinde durur: binadan önce ve sonra iki
       // parça yan yana tek sıra gibi görünür (K5.5).
       const first = row.slots > 0 ? row.slot - (row.slots - 1) / 2 : -(row.size - 1) / 2;
       for (let k = 0; k < row.size; k++) {
         const off = (first + k) * LANE;
-        if (used === this.bobs.length) this.bobs.push(this.blitter.create(0, 0, this.frames[0]));
+        if (used === this.bobs.length) this.bobs.push(this.blitter.create(0, 0, frames[0]));
         const bob = this.bobs[used++];
-        bob.x = cx + px * off - UNIT_W / 2;
-        bob.y = cy + py * off - UNIT_H + 3;
+        bob.x = (cx + px * off) * HD - footX;
+        bob.y = (cy + py * off + 1 - WARRIOR.footY) * HD;
         bob.tint = tint;
         bob.flipX = flip;
-        bob.setFrame(this.frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) & 3]);
+        bob.setFrame(frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) & 3]);
         list.push(bob);
       }
     }
@@ -275,10 +293,20 @@ export class WorldView {
         .setAlpha(1 - k);
     }
     this.fxRings.end();
-  }
-}
 
-/** Rakamın şeklin içinde ortalanması için dikey kayma (üçgenin ağırlık merkezi aşağıda). */
-function labelOffset(type: BuildingType): number {
-  return type === 'tower' ? 6 : 1;
+    // Sahipli demirhanelerin bacası tüter.
+    this.smoke.begin();
+    for (const b of this.world.buildings) {
+      if (b.type !== 'forge' || b.owner === 0) continue;
+      for (let i = 0; i < SMOKE.puffs; i++) {
+        const k = (now / SMOKE.ms + i / SMOKE.puffs + b.id * 0.37) % 1;
+        this.smoke
+          .next()
+          .setPosition(b.x + CHIMNEY.x + Math.sin(k * 5 + b.id) * 2.5 + k * 6, b.y + CHIMNEY.y - k * SMOKE.rise)
+          .setScale(ART_SCALE * (0.55 + k * 0.9))
+          .setAlpha(0.75 * (1 - k) * Math.min(1, k * 6));
+      }
+    }
+    this.smoke.end();
+  }
 }

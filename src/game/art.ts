@@ -1,5 +1,7 @@
 import type * as Phaser from 'phaser';
-import { drawDigits, drawUnit, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont, UNIT_FRAME_COUNT, UNIT_H, UNIT_W } from '../render/sprites.ts';
+import type { BuildingType } from '../core/types.ts';
+import { BUILDING_BOX, drawBuilding, drawWarrior, TIER_COUNT, WARRIOR, type Layer } from '../render/medieval.ts';
+import { drawDigits, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont } from '../render/sprites.ts';
 
 /**
  * Oyunun tek doku atlası, açılışta tuvale bir kez çizilir.
@@ -10,7 +12,18 @@ import { drawDigits, drawUnit, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont, UNI
  */
 export const ATLAS = 'game-atlas';
 export const DIGIT_FONT = 'game-digits';
-export const UNIT_FRAMES = Array.from({ length: UNIT_FRAME_COUNT }, (_, i) => `unit${i}`);
+/** Asker kareleri: [aşama][yürüme karesi]; 2 kat çözünürlükte (ekranda ART_SCALE ile). */
+export const UNIT_FRAMES = Array.from({ length: TIER_COUNT }, (_, t) =>
+  Array.from({ length: WARRIOR.frames }, (_, f) => `w${t}-${f}`),
+);
+/** Binanın atlas karesi: `art` kendi renginde, `paint` sahibin rengine boyanır. */
+export const buildingFrame = (type: BuildingType, layer: Layer) => `b-${type}-${layer}`;
+/** Bina resminin merkezi karede nerede (Phaser origin). */
+export function buildingOrigin(type: BuildingType): { x: number; y: number } {
+  const b = BUILDING_BOX[type];
+  return { x: (BOX_PAD - b.x) / (b.w + 2 * BOX_PAD), y: (BOX_PAD - b.y) / (b.h + 2 * BOX_PAD) };
+}
+const BOX_PAD = 2;
 /** Sık değişen sayılar (bina askeri, toplamlar, saat) bu yazı tipiyle yazılır; Text her değişimde dokuyu yeniden çizer. */
 const FONT_CHARS = '0123456789:%';
 
@@ -22,8 +35,10 @@ export const DIGIT_SIZE = GLYPH_H;
 
 /** Dünya birimi ölçüleri (bina yarıçapı 25). */
 export const SHAPE = {
-  /** Köy dairesi yarıçapı (kontur dahil). */
-  village: 27,
+  /** Düz daire (güneşler, yuvarlak düğmeler) yarıçapı, kontur dahil. */
+  disc: 27,
+  /** Baca dumanı yarıçapı. */
+  puff: 6,
   /** Seçim halkası yarıçapı ve kalınlığı. */
   ring: 37,
   ringWidth: 4,
@@ -33,10 +48,10 @@ export const SHAPE = {
   range: 126,
 } as const;
 
-export type Frame = 'village' | 'tower' | 'forge' | 'ring' | 'pip' | 'pixel' | 'range';
+export type Frame = 'disc' | 'ring' | 'pip' | 'pixel' | 'range' | 'puff';
 
 const W = 1024;
-const H = 512;
+const H = 1024;
 
 export function buildAtlas(scene: Phaser.Scene): void {
   if (scene.textures.exists(ATLAS)) return;
@@ -45,12 +60,41 @@ export function buildAtlas(scene: Phaser.Scene): void {
   const ctx = tex.context;
   const pack = new Shelf(W);
 
-  // Askerler ve rakamlar: dünya ölçüsünde (küçük ve çok sayıda; Blitter ölçeklemez).
-  UNIT_FRAMES.forEach((name, f) => {
-    const p = pack.place(UNIT_W, UNIT_H);
-    drawUnit(ctx, p.x, p.y, f);
-    tex.add(name, 0, p.x, p.y, UNIT_W, UNIT_H);
-  });
+  // Askerler: 2 kat çözünürlük; Blitter ölçeklemez, bu yüzden WorldView onu yarım ölçekli
+  // bir kabın içine koyar.
+  const uw = WARRIOR.w * HD;
+  const uh = WARRIOR.h * HD;
+  UNIT_FRAMES.forEach((frames, tier) =>
+    frames.forEach((name, f) => {
+      const p = pack.place(uw, uh);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(HD, HD);
+      drawWarrior(ctx, tier, f);
+      ctx.restore();
+      tex.add(name, 0, p.x, p.y, uw, uh);
+    }),
+  );
+
+  // Binalar: iki katman, 2 kat çözünürlük.
+  for (const type of ['village', 'tower', 'forge'] as const) {
+    const box = BUILDING_BOX[type];
+    const w = (box.w + 2 * BOX_PAD) * HD;
+    const h = (box.h + 2 * BOX_PAD) * HD;
+    for (const layer of ['art', 'paint'] as const) {
+      const p = pack.place(w, h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.x, p.y, w, h);
+      ctx.clip();
+      ctx.translate(p.x + (BOX_PAD - box.x) * HD, p.y + (BOX_PAD - box.y) * HD);
+      ctx.scale(HD, HD);
+      drawBuilding(ctx, type, layer);
+      ctx.restore();
+      tex.add(buildingFrame(type, layer), 0, p.x, p.y, w, h);
+    }
+  }
+
   const digits = pack.place(GLYPH_W * HD * FONT_CHARS.length, GLYPH_H * HD);
   drawDigits(ctx, digits.x, digits.y, FONT_CHARS, HD);
 
@@ -74,16 +118,17 @@ export function buildAtlas(scene: Phaser.Scene): void {
     ctx.fill();
     ctx.stroke();
   };
-  shape('village', SHAPE.village, (cx, cy) => outlined(() => ctx.arc(cx, cy, (SHAPE.village - 1.5) * HD, 0, Math.PI * 2)));
-  shape('tower', 34, (cx, cy) =>
-    outlined(() => {
-      // Kulenin üçgeni; merkez, binanın dünya konumuna denk gelir.
-      ctx.moveTo(cx, cy - 33 * HD);
-      ctx.lineTo(cx - 30 * HD, cy + 23 * HD);
-      ctx.lineTo(cx + 30 * HD, cy + 23 * HD);
-    }),
-  );
-  shape('forge', 27, (cx, cy) => outlined(() => ctx.rect(cx - 25 * HD, cy - 25 * HD, 50 * HD, 50 * HD)));
+  shape('disc', SHAPE.disc, (cx, cy) => outlined(() => ctx.arc(cx, cy, (SHAPE.disc - 1.5) * HD, 0, Math.PI * 2)));
+  shape('puff', SHAPE.puff, (cx, cy) => {
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, SHAPE.puff * HD);
+    g.addColorStop(0, 'rgba(235,235,235,0.9)');
+    g.addColorStop(0.6, 'rgba(210,210,210,0.55)');
+    g.addColorStop(1, 'rgba(200,200,200,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, SHAPE.puff * HD, 0, Math.PI * 2);
+    ctx.fill();
+  });
   shape('ring', SHAPE.ring + SHAPE.ringWidth, (cx, cy) => {
     ctx.lineWidth = SHAPE.ringWidth * HD;
     ctx.strokeStyle = '#ffffff';

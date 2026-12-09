@@ -7,6 +7,7 @@ import { compileRules } from '../core/rules.ts';
 import type { Command, PlayerId } from '../core/types.ts';
 import { World } from '../core/world.ts';
 import { buildAtlas } from './art.ts';
+import { addGround } from './ground.ts';
 import type { GameConfig } from './config.ts';
 import { Controls } from './Controls.ts';
 import { Hud } from './Hud.ts';
@@ -87,6 +88,7 @@ export class GameScene extends Phaser.Scene {
     this.ended = false;
     this.eliminatedShown = false;
     const colors = new PlayerColors(this.world, YOU);
+    addGround(this, this.world.map.name, this.world.buildings);
     this.view = new WorldView(this, this.world, colors);
     this.hud = new Hud(this, this.world, YOU, colors, {
       command: (cmd) => this.issue(cmd),

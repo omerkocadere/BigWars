@@ -28,6 +28,8 @@ export const CSS = {
   /** Koyu zeminde okunacak açık tonlar (alt köşelerdeki çarpanlar). */
   youText: '#8fb8ff',
   enemyText: '#ffb470',
+  /** Güneş sarısı yazı (bildirimler). */
+  sunText: '#ffd23f',
 } as const;
 
 /** Oyuncu renkleri; maç başında bir kez kurulur. İndeks = oyuncu kimliği (0 tarafsız). */
