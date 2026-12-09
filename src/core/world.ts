@@ -91,6 +91,8 @@ const snap = (v: number) => Math.round(v * 1e6) / 1e6;
 
 /** Yolun başka bir binanın kenarından en az bu kadar uzak geçmesi (K5.5). */
 const PATH_MARGIN = 35;
+/** İkiye ayrılan sıranın parçaları ise binanın kenarından bu kadar uzak geçer (K5.5). */
+const SPLIT_MARGIN = 12;
 const SAMPLE: PathSample = { x: 0, y: 0, dx: 0, dy: 0 };
 
 export class World {
@@ -501,6 +503,7 @@ export class World {
     const route = buildRoute(this.buildings[from], this.buildings[to], obstacles, {
       radius: r,
       clearance: r + PATH_MARGIN,
+      splitClearance: r + SPLIT_MARGIN,
       centerX: this.map.width / 2,
       centerY: this.map.height / 2,
       width: this.map.width,

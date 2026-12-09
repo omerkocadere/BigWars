@@ -244,7 +244,9 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
   - Rakibin savunma, saldırı ve hız yüzdeleri sağ altta.
   - Yollar binaya teğet yaklaşıp yayla dolanıyor; en sert dönüş 18,6°. Her 8'li sıra binanın
     iki yanına bölünüp sonra birleşiyor (K5.5).
-  - Aynı botla 1000 maçta taraf dengesi %49,9 / %50,1. Belirlenimlilik korunuyor.
+  - Yarım sıralar binanın daha yakınından geçiyor. Askerler yavaşladı: 90 → 60 birim/sn
+    (geri bildirim: "çok hızlı"). Ana köyden ana köye ~18 sn.
+  - Aynı botla 1000 maçta taraf dengesi %50,3 / %49,7. Belirlenimlilik korunuyor.
 - **Telefonda akıcılık (10 Ara 2026, Mali-G72):** menüdeki gizli test, 1049 asker yoldayken
   59,6 fps, takılma %0,3, kare aralığı p95 19,9 / p99 24,6 ms, işlem 6,2 / 8,2 ms. "1000 asker
   akıcı" ölçütü geçti.

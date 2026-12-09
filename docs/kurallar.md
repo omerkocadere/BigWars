@@ -91,11 +91,12 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   - **Dolanma:** yol binaya teğet gelir, binayı merkezinden (yarıçap + 35) × 1,08 uzaklıktaki yayla geçer ve teğetle ayrılır. Yay ~15°'lik parçalardır.
   - **Kavis:** kalan sert köşeler ikinci derece eğriyle döner: köşeden en çok 45 birim önce başlar, 45 birim sonra biter, 6 parçaya bölünür. 20°'den az dönen köşelere dokunulmaz.
   - **İki yan:** düz yolu kesen ilk binanın iki yanından birer yol kurulur. İki yol, binadan (yarıçap + 35) × 1,6 önce düz çizgi üstünde ayrılır ve aynı uzaklıkta sonra yine birleşir. Kısa yanın payı = 0,5 + 0,5 × (binanın düz yola uzaklığı / (yarıçap + 35)). Bina tam ortadaysa yarı yarıya.
+  - **Yarım sıralar yakından geçer:** ayrılan parçalar binayı merkezinden (yarıçap + 12) × 1,08 uzaklıktaki yayla geçer; yarım sıra bütün sıradan dar olduğu için. Kısa yan binadan zaten bu kadar uzaksa o parça düz gider.
   - **Sıra bölünür:** her sıra (en çok 8 yan yana) ayrılma noktasında ikiye bölünür: yürüyüş yönüne göre sağdaki askerler sağdan, soldakiler soldan dolanır, birleşince yine aynı sırada yürür. Kısa yana düşen asker sayısı gönderimin birikimiyle bulunur: birikim 0,5'ten başlar, her sırada sıra × pay eklenir; tam kısmı kısa yana gider ve birikimden düşülür.
   - **İkinci yol kullanılmaz:** ayrılma ya da birleşme noktası uçlara (yarıçap + 20)'den yakınsa, ikinci yol haritadan taşıyorsa ya da kısa yoldan 1,25 kattan uzunsa. Kısa yan haritadan taşıyorsa herkes öbür yandan gider.
   - **Yan seçimi:** dolanma yönü binadan yola doğrudur. Bina tam yolun üstündeyse harita merkezine doğru taraf seçilir; böylece ayna haritada iki taraf aynı yolu alır.
   - **Hesap:** yollar harita açılınca her bina çifti için bir kez hesaplanır. Noktalar ve uzunluklar 1e-6'ya yuvarlanır.
-- **K5.6** Hız = 90 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
+- **K5.6** Hız = 60 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
 - **K5.7** Yolda savaş yok: rakip sıralar birbirinin içinden geçer. Yoldaki tek tehdit kulelerdir. [MW2]
 
 ## 6. Savaş

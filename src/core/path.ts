@@ -45,6 +45,11 @@ export interface PathOptions {
   readonly radius: number;
   /** Yolun başka bir binanın merkezine en az bu kadar uzak geçmesi gerekir. */
   readonly clearance: number;
+  /**
+   * İkiye ayrılan sıranın parçaları binanın merkezine bu kadar yaklaşabilir. Parçalar yarım
+   * sıra genişliğinde olduğu için bütün sıradan daha yakından geçerler.
+   */
+  readonly splitClearance: number;
   /** Harita merkezi: dolanma yönü seçiminde kullanılır (ayna haritada iki taraf eşit yol alır). */
   readonly centerX: number;
   readonly centerY: number;
@@ -102,12 +107,27 @@ export function buildRoute(from: Circle, to: Circle, obstacles: readonly Circle[
   const edge = o.radius + SPLIT_MARGIN;
   const s = along - lead >= edge ? { x: from.x + ux * (along - lead), y: from.y + uy * (along - lead) } : null;
   const m = along + lead <= len - edge ? { x: from.x + ux * (along + lead), y: from.y + uy * (along + lead) } : null;
+  // Ayrılan parçalar binayı daha dar bir yayla geçer. Kısa yan binadan zaten o kadar uzaksa düz gider.
+  const rs = o.splitClearance * ARC_RADIUS;
+  const offDist = Math.sqrt(sq(hit.px - hit.c.x) + sq(hit.py - hit.c.y));
+  const others = obstacles.filter((c) => c !== hit.c);
   const split = (flip: boolean) => {
     const pts = [from.x, from.y];
     const a = s ?? from;
     const b = m ?? to;
     if (s) pts.push(...detour(from.x, from.y, s.x, s.y, obstacles, o, 0, false), s.x, s.y);
-    pts.push(...detour(a.x, a.y, b.x, b.y, obstacles, o, 0, flip));
+    if (flip || offDist < rs) {
+      const n = awayFrom(hit.c, hit.px, hit.py, a.x, a.y, b.x, b.y, o, flip);
+      const t1 = tangent(a.x, a.y, hit.c, rs, n.x, n.y);
+      const t2 = tangent(b.x, b.y, hit.c, rs, n.x, n.y);
+      pts.push(
+        ...detour(a.x, a.y, t1.x, t1.y, others, o, 1, false),
+        ...arc(hit.c, rs, t1, t2, n.x, n.y, b.x - a.x, b.y - a.y),
+        ...detour(t2.x, t2.y, b.x, b.y, others, o, 1, false),
+      );
+    } else {
+      pts.push(...detour(a.x, a.y, b.x, b.y, others, o, 1, false));
+    }
     if (m) pts.push(m.x, m.y, ...detour(m.x, m.y, to.x, to.y, obstacles, o, 0, false));
     pts.push(to.x, to.y);
     return finish(pts, o);
@@ -257,9 +277,36 @@ function detour(
   if (depth >= MAX_DEPTH) return [];
   const hit = firstBlocker(x1, y1, x2, y2, obstacles, o.clearance);
   if (!hit) return [];
-  const { c, px, py } = hit;
-  // Dolanma yönü: engelden doğru parçaya dik doğrultu. Parça merkezden geçiyorsa harita
-  // merkezine doğru (eşitlikte aşağı, sonra sağa) dön; böylece ayna haritada iki taraf eşit yol alır.
+  const { c } = hit;
+  const { x: nx, y: ny } = awayFrom(c, hit.px, hit.py, x1, y1, x2, y2, o, flip);
+  // Binanın etrafından dolan: teğet boyunca yaklaş, binayı sabit uzaklıkta yayla geç, öbür
+  // teğetle ayrıl. Yayın köşeleri çember üstünde; kirişler de binadan `clearance` uzakta kalır.
+  const r = o.clearance * ARC_RADIUS;
+  const t1 = tangent(x1, y1, c, r, nx, ny);
+  const t2 = tangent(x2, y2, c, r, nx, ny);
+  return [
+    ...detour(x1, y1, t1.x, t1.y, obstacles, o, depth + 1, false),
+    ...arc(c, r, t1, t2, nx, ny, x2 - x1, y2 - y1),
+    ...detour(t2.x, t2.y, x2, y2, obstacles, o, depth + 1, false),
+  ];
+}
+
+/**
+ * Dolanma yönü (birim vektör): engelden, parçanın engele en yakın noktasına (px, py) doğru.
+ * Parça merkezden geçiyorsa harita merkezine doğru (eşitlikte aşağı, sonra sağa) döner; böylece
+ * ayna haritada iki taraf eşit yol alır. `flip` öbür yanı seçer.
+ */
+function awayFrom(
+  c: Circle,
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  o: PathOptions,
+  flip: boolean,
+): { x: number; y: number } {
   let nx = px - c.x;
   let ny = py - c.y;
   let nl = Math.sqrt(nx * nx + ny * ny);
@@ -274,22 +321,8 @@ function detour(
     }
     nl = 1;
   }
-  nx /= nl;
-  ny /= nl;
-  if (flip) {
-    nx = -nx;
-    ny = -ny;
-  }
-  // Binanın etrafından dolan: teğet boyunca yaklaş, binayı sabit uzaklıkta yayla geç, öbür
-  // teğetle ayrıl. Yayın köşeleri çember üstünde; kirişler de binadan `clearance` uzakta kalır.
-  const r = o.clearance * ARC_RADIUS;
-  const t1 = tangent(x1, y1, c, r, nx, ny);
-  const t2 = tangent(x2, y2, c, r, nx, ny);
-  return [
-    ...detour(x1, y1, t1.x, t1.y, obstacles, o, depth + 1, false),
-    ...arc(c, r, t1, t2, nx, ny, x2 - x1, y2 - y1),
-    ...detour(t2.x, t2.y, x2, y2, obstacles, o, depth + 1, false),
-  ];
+  const k = flip ? -1 / nl : 1 / nl;
+  return { x: nx * k, y: ny * k };
 }
 
 /** (ax, ay)'dan merkezi c, yarıçapı r olan çembere çizilen teğetin, n yanındaki değme noktası. */

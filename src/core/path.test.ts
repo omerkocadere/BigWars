@@ -3,7 +3,7 @@ import { MAPS } from '../content/maps/index.ts';
 import { buildPath, buildRoute, samplePath, type Path, type PathSample } from './path.ts';
 import { World } from './world.ts';
 
-const OPTS = { radius: 25, clearance: 60, centerX: 640, centerY: 360, width: 1280, height: 720 };
+const OPTS = { radius: 25, clearance: 60, splitClearance: 37, centerX: 640, centerY: 360, width: 1280, height: 720 };
 
 /** Parçanın (x1,y1)–(x2,y2) noktaya en kısa uzaklığı. */
 function segDist(x: number, y: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -35,7 +35,7 @@ describe('buildPath (K5.5)', () => {
     const obstacle = { x: 400, y: 300 };
     const p = buildPath({ x: 100, y: 300 }, { x: 700, y: 300 }, [obstacle], OPTS);
     expect(p.points.length).toBeGreaterThan(4);
-    expect(clearanceOf(p, obstacle.x, obstacle.y)).toBeGreaterThanOrEqual(OPTS.clearance - 1e-9);
+    expect(clearanceOf(p, obstacle.x, obstacle.y)).toBeGreaterThanOrEqual(OPTS.splitClearance - 1e-9);
     expect(p.length).toBeGreaterThan(600 - 2 * 25);
   });
 
@@ -80,9 +80,13 @@ describe('iki yanlı yol (K5.5)', () => {
     expect(a.points.slice(-4)).toEqual(b.points.slice(-4));
     expect(a.points[1]).toBe(300);
     const side = (p: Path) => Math.sign(p.points[p.points.length / 2 | 1] - obstacle.y);
-    // İki yol binanın ayrı yanlarından geçer ve ikisi de binaya yaklaşmaz.
+    // İki yol binanın ayrı yanlarından geçer; yarım sıralar binaya bütün sıradan daha çok yaklaşır.
     expect(side(r.paths[0])).toBe(-side(r.paths[1]));
-    for (const p of r.paths) expect(clearanceOf(p, obstacle.x, obstacle.y)).toBeGreaterThanOrEqual(OPTS.clearance - 1e-6);
+    for (const p of r.paths) {
+      const d = clearanceOf(p, obstacle.x, obstacle.y);
+      expect(d).toBeGreaterThanOrEqual(OPTS.splitClearance - 1e-6);
+      expect(d).toBeLessThan(OPTS.clearance);
+    }
   });
 
   it('bina kıyıdaysa askerlerin çoğu kısa yandan gider', () => {
@@ -93,6 +97,14 @@ describe('iki yanlı yol (K5.5)', () => {
     expect(r.paths[1].length).toBeGreaterThan(r.paths[0].length);
   });
 
+  it('kısa yan binadan zaten uzaksa o parça düz gider', () => {
+    // Bina düz yoldan 45 uzakta: yarım sıra için yeterli (37 × 1,08 < 45), bütün sıra için değil (60).
+    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 345 }], OPTS);
+    expect(r.paths).toHaveLength(2);
+    expect(r.paths[0].points.length).toBe(4 + 4); // uçlar + ayrılma ve birleşme noktaları
+    expect(r.paths[0].points.filter((_, i) => i % 2 === 1).every((y) => y === 300)).toBe(true);
+  });
+
   it('bir yan haritadan taşıyorsa yalnızca öbür yan kalır', () => {
     const inMap = (p: Path) => p.points.every((v, i) => v >= 0 && v <= (i % 2 ? 720 : 1280));
     // Uzun yan (yukarı) taşıyor: yalnızca kısa yan.
@@ -100,7 +112,7 @@ describe('iki yanlı yol (K5.5)', () => {
     expect(a.paths).toHaveLength(1);
     expect(inMap(a.paths[0])).toBe(true);
     // Kısa yan (yukarı) taşıyor: herkes öbür yandan.
-    const b = buildRoute({ x: 100, y: 30 }, { x: 700, y: 30 }, [{ x: 400, y: 40 }], OPTS);
+    const b = buildRoute({ x: 100, y: 30 }, { x: 700, y: 30 }, [{ x: 400, y: 36 }], OPTS);
     expect(b.paths).toHaveLength(1);
     expect(inMap(b.paths[0])).toBe(true);
   });
@@ -132,12 +144,21 @@ describe('duel-01 yolları', () => {
     for (const a of buildings) {
       for (const b of buildings) {
         if (a.id === b.id) continue;
-        for (const p of world.route(a.id, b.id).paths) {
+        const route = world.route(a.id, b.id);
+        for (const p of route.paths) {
+          let near = 0;
           for (const c of buildings) {
             if (c.id === a.id || c.id === b.id) continue;
             // Kavisler köşeyi biraz keser; askerlerin yanal yayılımı (±19) yine de binaya değmez.
-            expect(clearanceOf(p, c.x, c.y)).toBeGreaterThanOrEqual(clearance - 5);
+            // İkiye ayrılan yolda yarım sıralar, yolu kesen tek binaya daha çok yaklaşabilir.
+            const d = clearanceOf(p, c.x, c.y);
+            if (d < clearance - 5) {
+              near++;
+              expect(route.paths).toHaveLength(2);
+              expect(d).toBeGreaterThanOrEqual(world.rules.radius + 12 - 1e-6);
+            }
           }
+          expect(near).toBeLessThanOrEqual(1);
           for (let i = 0; i < p.points.length; i += 2) {
             expect(p.points[i]).toBeGreaterThanOrEqual(0);
             expect(p.points[i]).toBeLessThanOrEqual(world.map.width);
