@@ -1,4 +1,4 @@
-package com.omerwars.game;
+package com.bigwars.game;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

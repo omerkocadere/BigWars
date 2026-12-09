@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">OmerWars</string>
-    <string name="title_activity_main">OmerWars</string>
-    <string name="package_name">com.omerwars.game</string>
-    <string name="custom_url_scheme">com.omerwars.game</string>
+    <string name="app_name">BigWars</string>
+    <string name="title_activity_main">BigWars</string>
+    <string name="package_name">com.bigwars.game</string>
+    <string name="custom_url_scheme">com.bigwars.game</string>
 </resources>

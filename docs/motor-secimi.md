@@ -1,4 +1,4 @@
-# OmerWars — Motor Seçimi Araştırması
+# BigWars — Motor Seçimi Araştırması
 
 Tarih: 9 Aralık 2026 · Ana kriter: **yapay zekânın (Claude Code) en rahat çalışabileceği motor**
 · İkinci kriter: mobilde binlerce küçük askeri akıcı çizmek, önce Android.

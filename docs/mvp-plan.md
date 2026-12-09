@@ -1,4 +1,4 @@
-# OmerWars — MVP Planı (v1)
+# BigWars — MVP Planı (v1)
 
 Tarih: 9 Aralık 2026 · Durum: taslak, onay bekliyor · Dayanak: [mw2-analiz.md](mw2-analiz.md)
 
@@ -261,7 +261,7 @@ Kural: mantar değil, MW2'ye benzemeyen, kendi karakteri olan bir dünya.
 | Oyuncak askerler | Oyuncak kutusu | Mandal top | Pil istasyonu | Çocuk odası haritaları |
 | Mutfak savaşı | Fırın | Biber kulesi | Baharat dolabı | Komik, yemek temalı |
 
-Çalışma adı: **OmerWars**.
+Oyunun adı: **BigWars** (9 Ara 2026). Tema bu ada uyacak şekilde seçilecek.
 
 ---
 

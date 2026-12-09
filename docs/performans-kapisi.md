@@ -1,4 +1,4 @@
-# OmerWars — Faz 0 Performans Kapısı
+# BigWars — Faz 0 Performans Kapısı
 
 **Soru:** Phaser 4 + Capacitor (Android WebView), ekranda 2000 asker ve 20 binayı akıcı çizebilir mi?
 **Geçme şartı** ([motor-secimi.md](motor-secimi.md) §4): orta seviye telefonda 60 fps, ucuz telefonda en az 30 fps.
