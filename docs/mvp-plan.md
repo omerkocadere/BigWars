@@ -76,16 +76,22 @@ katmanı başka motora taşınabilir.
 - **Yüzde seçici:** ekran kenarında %25 / 50 / 75 / 100.
 - **Çoklu seçim:** bir binadan başlayıp parmağı diğer binaların üstünden geçirerek seç,
   hedefte bırak. MW2'deki üç parmak hareketine gerek kalmaz.
+- **İki parmak:** bir parmak kaynakları tutarken ikinci parmakla hedefe dokun; seçim kalır,
+  başka hedeflere de dokunulabilir. Yüzde düğmesi de başka parmakla her an değişir;
+  gönderim, gönderildiği andaki yüzdeyle yapılır.
 - **Bina menüsü:** binaya dokun → halka menü: Yükselt (bedeli yazar) · Kuleye çevir (30) ·
   Demirhaneye çevir (30) · Köye çevir (30).
-- **Bilgi:** binaya basılı tut → savunma %, kapasite, seviye.
+- **Bilgi:** binaya basılı tut → savunma %, kapasite, seviye. Basılı tutmak seçimi bozmaz.
+- **Menüler:** ana menü (oyna, rakip seçimi, kılavuz); oyunda sol üstte duraklatma
+  (devam, yeniden başla, kılavuz, ana menü). Uygulama arka plana geçince maç duraklar.
 - "Yılan" tekniği (art arda %25 gönderme) kurallardan kendiliğinden çıkar; ayrıca kodlanmaz.
 
 ### 2.4 Haritalar
 
 - 1v1, ayna simetrik, 10–20 bina. Her oyuncunun bir ana köyü var, ortada nötrler.
-- Her binadan her binaya gönderilebilir. Yollar engellerin etrafından önceden hesaplanır
-  (A*), harita yüklenirken bir kez.
+- Her binadan her binaya gönderilebilir. Yollar aradaki binaların etrafından dolanır;
+  harita yüklenirken her bina çifti için bir kez hesaplanır (K5.5). Engelli haritalarda
+  (Faz 4) aynı yere A* gelecek.
 - Mesafe ölçeği: MW2'deki "90 birim/sn" bizim ekranda belirlenecek. Başlangıç hedefi:
   haritanın bir ucundan öbür ucuna yürüme ~10 sn. Kule menzili de buna göre ayarlanır.
   Gri kutu testinde ayarlanır.
@@ -204,8 +210,8 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
 
 **Durum (9 Ara 2026):** oynanabilir sürüm hazır; telefonda insan denemesi bekleniyor.
 - **Kod:** `src/game/` (ekran, kontroller, arayüz), `src/render/` (ortak çizim). Adres
-  çubuğu ayarları: `?bot=saldirgan|ekonomist`, `?think=20`, `?seed=5`, `?demo` (iki bot
-  oynar). `?bench` Faz 0 testini açar.
+  çubuğu ayarları: `?bot=saldirgan|ekonomist`, `?think=20`, `?seed=5`, `?play` (menüyü
+  atla), `?demo` (iki bot oynar). `?bench` Faz 0 testini açar.
 - **Yapılanlar:**
   - Sürükle-bırak gönderme ve geçilen binaları birlikte seçme.
   - Halka menü (yükselt, dönüştür), basılı tutunca bilgi, yüzde seçici.
@@ -220,6 +226,14 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
   - 4× yavaşlatmada oyunun kare başına işi 5,8 ms.
   - Sık değişen sayılar `Text` yerine bitmap yazı tipiyle yazılıyor, çünkü `Text` her
     değişimde dokuyu yeniden çiziyor.
+- **İlk geri bildirimden sonra eklenenler:**
+  - Ana menü, duraklatma menüsü (yeniden başla dahil) ve kısa kılavuz. Kılavuz ilk oyunda
+    kendiliğinden açılır.
+  - İki parmakla gönderme; basılıyken yüzde değiştirme.
+  - Menü açıkken başka binaya dokununca onun menüsü açılıyor.
+  - Askerler binaların etrafından dolanıyor (çekirdek kuralı, K5.5).
+  - Rakibin savunma, saldırı ve hız yüzdeleri sağ altta.
+  - Dolanan yollardan sonra 2000 bot maçında taraf dengesi %49,4. Belirlenimlilik korunuyor.
 - **Kalan:** gerçek telefonda 1000 askerle ölçüm, 5 kişilik deneme ve geri bildirim.
 
 ### Faz 3 — Yapay zekâ

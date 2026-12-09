@@ -10,8 +10,11 @@ describe('maç ayarları', () => {
       thinkEvery: 10,
       seed: 5,
       demo: null,
+      skipMenu: false,
     });
     expect(readGameConfig('?demo').demo).toBe('saldirgan');
+    expect(readGameConfig('?demo').skipMenu).toBe(true);
+    expect(readGameConfig('?play').skipMenu).toBe(true);
     expect(readGameConfig('?demo=ekonomist').demo).toBe('ekonomist');
   });
 

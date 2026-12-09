@@ -87,7 +87,7 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   - Sonraki sıra, önceki sıra 20 birim yürüyünce çıkar. MW2 modelinde sıra aralığı = sıra mesafesi / hız; 20 birim bizim sabitimiz. [MW2 model, sabit Biz]
 - **K5.3** Asker binadan sıra çıkarken düşülür. Gönderilecek sayı komut anında sabitlenir. Binada o kadar asker kalmadıysa kalan tam askerler çıkar ve gönderim biter. [Biz]
 - **K5.4** Bir binadan aynı anda birden çok gönderim sürebilir; her biri kendi sırasıyla çıkar. [MW2 video] Bina el değiştirirse henüz çıkmamış gönderimler iptal olur. [Biz]
-- **K5.5** Yol, kaynak binanın kenarından hedefin kenarına düz çizgidir. Engelli haritalarda Faz 4'te önceden hesaplanmış kırık çizgi olacak. [Biz]
+- **K5.5** Yol, kaynak binanın kenarından hedefin kenarına giden kırık çizgidir: aradaki binaların merkezine en az yarıçap + 35 birim yaklaşır, yaklaşacaksa yanından dolanır. Engel tam yolun ortasındaysa harita merkezine doğru taraftan dolanır (ayna haritada iki taraf eşit yol alır). Yol, harita açılınca her bina çifti için bir kez hesaplanır, uzunlukları 1e-6'ya yuvarlanır. [Biz]
 - **K5.6** Hız = 90 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
 - **K5.7** Yolda savaş yok: rakip sıralar birbirinin içinden geçer. Yoldaki tek tehdit kulelerdir. [MW2]
 

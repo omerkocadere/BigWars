@@ -1,3 +1,4 @@
+import { buildPath, samplePath, type Path, type PathSample } from './path.ts';
 import { compileRules, type Rules } from './rules.ts';
 import {
   NEUTRAL,
@@ -47,14 +48,6 @@ export interface Dispatch {
   gap: number;
 }
 
-export interface Path {
-  readonly sx: number;
-  readonly sy: number;
-  readonly ux: number;
-  readonly uy: number;
-  readonly length: number;
-}
-
 /** Yoldaki bir sıra (en fazla 8 asker). */
 export interface Row {
   readonly id: number;
@@ -64,6 +57,10 @@ export interface Row {
   readonly path: Path;
   size: number;
   dist: number;
+  /** Yoldaki parça (samplePath ipucu) ve konum; her adımda güncellenir. */
+  seg: number;
+  x: number;
+  y: number;
 }
 
 export interface Player {
@@ -83,6 +80,10 @@ export interface WorldOptions {
 
 /** Ondalık birikme artıklarını keser (ör. 7.9999999 → 8); belirlenimci kalır. */
 const snap = (v: number) => Math.round(v * 1e6) / 1e6;
+
+/** Yolun başka bir binanın kenarından en az bu kadar uzak geçmesi (K5.5). */
+const PATH_MARGIN = 35;
+const SAMPLE: PathSample = { x: 0, y: 0, dx: 0, dy: 0 };
 
 export class World {
   readonly rules: Rules;
@@ -282,14 +283,18 @@ export class World {
             d.gap -= rowSpacing;
             d.remaining -= size;
             b.units = snap(b.units - size);
+            const path = this.path(d.from, d.to);
             const row: Row = {
               id: this.nextRowId++,
               owner: d.owner,
               from: d.from,
               to: d.to,
-              path: this.path(d.from, d.to),
+              path,
               size,
               dist: 0,
+              seg: 0,
+              x: path.points[0],
+              y: path.points[1],
             };
             this.rows.push(row);
             this.emit({ kind: 'depart', row: row.id, from: d.from, to: d.to, size });
@@ -311,6 +316,9 @@ export class World {
       if (r.dist >= r.path.length) {
         this.arrive(r);
       } else {
+        r.seg = samplePath(r.path, r.dist, r.seg, SAMPLE);
+        r.x = SAMPLE.x;
+        r.y = SAMPLE.y;
         this.rows[w++] = r;
       }
     }
@@ -370,8 +378,8 @@ export class World {
       let best = lvl.rangeSq;
       for (const r of this.rows) {
         if (r.size <= 0 || r.owner === t.owner) continue; // tarafsız kule herkese ateş eder (K7.3)
-        const dx = r.path.sx + r.path.ux * r.dist - t.x;
-        const dy = r.path.sy + r.path.uy * r.dist - t.y;
+        const dx = r.x - t.x;
+        const dy = r.y - t.y;
         const d2 = dx * dx + dy * dy;
         // Sıralar dizide kimlik sırasında; eşit uzaklıkta önce bulunan (küçük kimlik) kalır.
         if (d2 > best || (target !== null && d2 === best)) continue;
@@ -489,27 +497,26 @@ export class World {
     return this.rules.speedPerTick * this.rules.morale.levels[this.players[player].level].speed;
   }
 
-  /** İki bina arasındaki yol: kenardan kenara düz çizgi (K5.5). */
+  /** İki bina arasındaki yol: aradaki binaların etrafından dolanan kırık çizgi (K5.5). */
   path(from: number, to: number): Path {
     const key = from * this.buildings.length + to;
     const cached = this.paths[key];
     if (cached) return cached;
-    const a = this.buildings[from];
-    const b = this.buildings[to];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.sqrt(dx * dx + dy * dy);
-    const ux = len > 0 ? dx / len : 0;
-    const uy = len > 0 ? dy / len : 0;
+    const obstacles = this.buildings.filter((b) => b.id !== from && b.id !== to);
     const r = this.rules.radius;
-    const p: Path = { sx: a.x + ux * r, sy: a.y + uy * r, ux, uy, length: Math.max(0, len - 2 * r) };
+    const p = buildPath(this.buildings[from], this.buildings[to], obstacles, {
+      radius: r,
+      clearance: r + PATH_MARGIN,
+      centerX: this.map.width / 2,
+      centerY: this.map.height / 2,
+    });
     this.paths[key] = p;
     return p;
   }
 
   /** Sıranın haritadaki konumu. */
   rowPosition(r: Row): { x: number; y: number } {
-    return { x: r.path.sx + r.path.ux * r.dist, y: r.path.sy + r.path.uy * r.dist };
+    return { x: r.x, y: r.y };
   }
 
   // ---------------------------------------------------------------- moral

@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import type { Bot } from '../ai/bot.ts';
-import { PRESETS, simpleBot } from '../ai/SimpleBot.ts';
+import { PRESETS, simpleBot, type PresetName } from '../ai/SimpleBot.ts';
 import { MAPS } from '../content/maps/index.ts';
 import { mulberry32 } from '../core/rng.ts';
 import { compileRules } from '../core/rules.ts';
@@ -10,14 +10,14 @@ import { buildAtlas } from './art.ts';
 import type { GameConfig } from './config.ts';
 import { Controls } from './Controls.ts';
 import { Hud } from './Hud.ts';
+import { fitView } from './layout.ts';
+import type { MatchStart } from './MenuScene.ts';
 import { WorldView } from './WorldView.ts';
 
 const RULES = compileRules();
 const TICK_MS = 1000 / RULES.ticksPerSecond;
 /** Sekme arka plandayken biriken süre bir anda oynatılmasın. */
 const MAX_FRAME_MS = 250;
-/** Oyun 1280×720 birimlik dünyada geçer; telefonda net görünsün diye 1.5 kat çizilir. */
-const RENDER_SCALE = 1.5;
 const YOU: PlayerId = 1;
 const BOT: PlayerId = 2;
 
@@ -29,8 +29,8 @@ declare global {
 }
 
 /**
- * Faz 2 gri kutu maçı: sen (mavi, 1. oyuncu) bota karşı. Çekirdek sabit adımla
- * (saniyede 20) ilerler; ekran adımlar arasında yürüyüşü yumuşatır.
+ * Maç: sen (mavi, 1. oyuncu) bota karşı. Çekirdek sabit adımla (saniyede 20) ilerler;
+ * ekran adımlar arasında yürüyüşü yumuşatır. Uygulama arka plana geçince maç duraklar.
  */
 export class GameScene extends Phaser.Scene {
   private readonly config: GameConfig;
@@ -41,8 +41,9 @@ export class GameScene extends Phaser.Scene {
   private view!: WorldView;
   private controls!: Controls;
   private hud!: Hud;
+  private botName: PresetName = 'ekonomist';
   private acc = 0;
-  private started = false;
+  private paused = false;
   private ended = false;
 
   constructor(config: GameConfig) {
@@ -50,23 +51,25 @@ export class GameScene extends Phaser.Scene {
     this.config = config;
   }
 
-  /** `again`: "Tekrar oyna" ile açıldı; başlangıç ekranı atlanır. */
-  create(data: { again?: boolean } = {}): void {
+  /** Menüden gelen rakip seçimi; adresle doğrudan açılınca adres ayarları geçerli. */
+  create(data: Partial<MatchStart> = {}): void {
     buildAtlas(this);
-    const map = MAPS[this.config.map];
-    this.scale.setGameSize(map.width * RENDER_SCALE, map.height * RENDER_SCALE);
-    this.cameras.main.setZoom(RENDER_SCALE).centerOn(map.width / 2, map.height / 2);
-    this.world = new World(map, RULES, { recordEvents: true });
-    this.bot = simpleBot(PRESETS[this.config.bot])(mulberry32(this.config.seed));
+    fitView(this);
+    this.world = new World(MAPS[this.config.map], RULES, { recordEvents: true });
+    this.botName = data.bot ?? this.config.bot;
+    this.bot = simpleBot(PRESETS[this.botName])(mulberry32(this.config.seed));
     const { demo } = this.config;
     this.autopilot = demo ? simpleBot(PRESETS[demo])(mulberry32(this.config.seed + 1)) : null;
     this.acc = 0;
-    this.started = false;
+    this.paused = false;
     this.ended = false;
     this.view = new WorldView(this, this.world, YOU);
     this.hud = new Hud(this, this.world, YOU, {
       command: (cmd) => this.issue(cmd),
-      restart: () => this.scene.restart({ again: true }),
+      pause: () => this.pause(),
+      resume: () => this.resume(),
+      restart: () => this.scene.restart({ bot: this.botName } satisfies MatchStart),
+      mainMenu: () => this.scene.start('menu'),
     });
     this.controls = new Controls(this, this.world, YOU, {
       send: (from, to) => {
@@ -74,21 +77,35 @@ export class GameScene extends Phaser.Scene {
         if (own.length > 0) this.issue({ kind: 'send', player: YOU, from: own, to, percent: this.hud.percent });
         this.hud.closeMenu();
       },
-      tapOwn: (id) => (this.hud.menuOpen ? this.hud.closeMenu() : this.hud.openMenu(id)),
+      // Aynı binaya yine dokunmak menüyü kapatır; başka binaya dokunmak onun menüsünü açar.
+      tapOwn: (id) => (this.hud.menuTarget === id ? this.hud.closeMenu() : this.hud.openMenu(id)),
       inspect: (id) => this.hud.showInfo(id),
       tapEmpty: () => {
         this.hud.closeMenu();
         this.hud.closeInfo();
       },
     });
-    if (data.again) this.started = true;
-    else this.hud.showStart(() => (this.started = true));
+    const onHidden = () => this.pause();
+    this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden));
     if (import.meta.env.DEV) window.__game = { world: this.world, scene: this };
+  }
+
+  pause(): void {
+    if (this.paused || this.world.over) return;
+    this.paused = true;
+    this.controls.cancel();
+    this.hud.showPause();
+  }
+
+  private resume(): void {
+    this.paused = false;
+    this.acc = 0;
   }
 
   override update(time: number, delta: number): void {
     const w = this.world;
-    if (this.started && !w.over) {
+    if (!this.paused && !w.over) {
       this.acc += Math.min(delta, MAX_FRAME_MS);
       while (this.acc >= TICK_MS && !w.over) {
         if (w.tick % this.config.thinkEvery === 0) {

@@ -4,13 +4,19 @@ import { BenchScene } from './bench/BenchScene.ts';
 import { buildSuite } from './bench/params.ts';
 import { readGameConfig } from './game/config.ts';
 import { GameScene } from './game/GameScene.ts';
+import { MenuScene } from './game/MenuScene.ts';
 import { COLOR } from './game/palette.ts';
 
-// Varsayılan: maç. ?bench ile Faz 0 performans testi açılır.
+// Varsayılan: ana menü. ?play ya da ?demo maçı hemen açar; ?bench Faz 0 performans testidir.
 const search = location.search;
+const config = readGameConfig(search);
+const menu = new MenuScene(config);
+const game = new GameScene(config);
 const scene = new URLSearchParams(search).has('bench')
   ? new BenchScene(buildSuite(search))
-  : new GameScene(readGameConfig(search));
+  : config.skipMenu
+    ? [game, menu]
+    : [menu, game];
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -24,6 +30,10 @@ new Phaser.Game({
   },
   render: {
     powerPreference: 'high-performance',
+  },
+  // İki parmak (tut + hedefe dokun) ve aynı anda yüzde düğmesi için en az üç dokunuş.
+  input: {
+    activePointers: 3,
   },
   scene,
 });

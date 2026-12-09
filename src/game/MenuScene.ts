@@ -1,0 +1,101 @@
+import * as Phaser from 'phaser';
+import type { PresetName } from '../ai/SimpleBot.ts';
+import { ART_SCALE, ATLAS, buildAtlas, UNIT_FRAMES } from './art.ts';
+import type { GameConfig } from './config.ts';
+import { showGuide } from './Guide.ts';
+import { DEPTH, fitView, VIEW } from './layout.ts';
+import { COLOR, CSS } from './palette.ts';
+import { loadSetting, saveSetting } from './settings.ts';
+import { PanelButton, textStyle } from './ui.ts';
+
+/** Maç sahnesine giden veri. */
+export interface MatchStart {
+  readonly bot: PresetName;
+}
+
+const BOTS: ReadonlyArray<{ preset: PresetName; label: string }> = [
+  { preset: 'ekonomist', label: 'Ekonomist' },
+  { preset: 'saldirgan', label: 'Saldırgan' },
+];
+
+/** Ana menü: oyna, rakip seçimi ve kılavuz. */
+export class MenuScene extends Phaser.Scene {
+  private readonly config: GameConfig;
+  private bot: PresetName = 'ekonomist';
+  private botButtons: Array<{ preset: PresetName; button: PanelButton }> = [];
+
+  constructor(config: GameConfig) {
+    super('menu');
+    this.config = config;
+  }
+
+  create(): void {
+    buildAtlas(this);
+    fitView(this);
+    const saved = loadSetting('bot');
+    this.bot = BOTS.some((b) => b.preset === saved) ? (saved as PresetName) : this.config.bot;
+    const cx = VIEW.w / 2;
+
+    this.decorate();
+    this.add.text(cx, 150, 'BigWars', textStyle(110, '#ffd23f')).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.add.text(cx, 232, 'Köyleri al, orduyu büyüt, rakibi sil.', textStyle(24, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
+
+    new PanelButton(this, cx, 350, 340, 84, 'Oyna', COLOR.you, DEPTH.hud, () => this.play());
+
+    this.add.text(cx, 448, 'Rakip', textStyle(22, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.botButtons = BOTS.map((b, i) => ({
+      preset: b.preset,
+      button: new PanelButton(this, cx + (i - 0.5) * 230, 500, 200, 56, b.label, COLOR.panel, DEPTH.hud, () => this.pickBot(b.preset)),
+    }));
+    this.pickBot(this.bot);
+
+    new PanelButton(this, cx, 610, 340, 60, 'Nasıl oynanır', COLOR.panel, DEPTH.hud, () =>
+      showGuide(this, 'Tamam', () => {}),
+    );
+  }
+
+  private pickBot(preset: PresetName): void {
+    this.bot = preset;
+    saveSetting('bot', preset);
+    for (const b of this.botButtons) b.button.setOn(b.preset === preset);
+  }
+
+  /** İlk oyunda önce kılavuz açılır. */
+  private play(): void {
+    const start: MatchStart = { bot: this.bot };
+    if (loadSetting('guideSeen') === '1') {
+      this.scene.start('game', start);
+      return;
+    }
+    saveSetting('guideSeen', '1');
+    showGuide(this, 'Anladım, başla', () => this.scene.start('game', start));
+  }
+
+  /** Arka plan: soluk binalar ve askerler (maç haritasına benzemesi gerekmez). */
+  private decorate(): void {
+    const pieces: Array<[string, number, number, number]> = [
+      ['village', 150, 420, COLOR.you],
+      ['tower', 260, 600, COLOR.you],
+      ['village', 1130, 420, COLOR.enemies[0]],
+      ['forge', 1020, 600, COLOR.enemies[0]],
+      ['village', 120, 640, COLOR.neutral],
+      ['village', 1160, 640, COLOR.neutral],
+    ];
+    for (const [frame, x, y, tint] of pieces) {
+      this.add.image(x, y, ATLAS, frame).setScale(ART_SCALE).setTint(tint).setAlpha(0.55).setDepth(DEPTH.bodies);
+    }
+    for (let k = 0; k < 6; k++) {
+      this.add
+        .image(200 + k * 9, 470 + k * 16, ATLAS, UNIT_FRAMES[k % UNIT_FRAMES.length])
+        .setTint(COLOR.you)
+        .setAlpha(0.7)
+        .setDepth(DEPTH.units);
+      this.add
+        .image(1080 - k * 9, 470 + k * 16, ATLAS, UNIT_FRAMES[(k + 2) % UNIT_FRAMES.length])
+        .setTint(COLOR.enemies[0])
+        .setFlipX(true)
+        .setAlpha(0.7)
+        .setDepth(DEPTH.units);
+    }
+  }
+}

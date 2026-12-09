@@ -24,11 +24,14 @@ const DRAG_SLOP = 14;
 const HOLD_MS = 450;
 
 /**
- * Tek parmak kontrolleri (MVP planı §2.3):
+ * Dokunmatik kontroller (MVP planı §2.3):
  * - Kendi binandan sürükle, hedefte bırak: seçili yüzde yola çıkar.
  * - Sürüklerken üstünden geçtiğin kendi binaların da kaynak olur (çoklu seçim).
+ * - İki parmak: birinci parmak kaynakları tutarken ikinci parmakla hedefe dokun; seçim
+ *   kalır, başka hedeflere de dokunulabilir. Birinci parmak kalkınca ayrıca gönderim olmaz.
+ * - Yüzde düğmeleri başka parmakla her an değişir; gönderim o anki yüzdeyle yapılır.
  * - Kısa dokunuş: kendi binanda menü; başka binada bilgi.
- * - Basılı tut: bilgi.
+ * - Basılı tut: bilgi (seçim bozulmaz; parmağı kaydırınca sürüklemeye döner).
  */
 export class Controls implements SelectionState {
   readonly sources = new Set<number>();
@@ -40,6 +43,10 @@ export class Controls implements SelectionState {
   private readonly handlers: ControlHandlers;
   private readonly scene: Phaser.Scene;
   private active = false;
+  /** Hareketi yöneten parmağın kimliği; diğer parmaklar yalnızca hedefe dokunur. */
+  private primary = -1;
+  /** İkinci parmakla en az bir gönderim yapıldı: birinci parmak kalkınca gönderilmez. */
+  private sentByTap = false;
   private start: Building | null = null;
   private startX = 0;
   private startY = 0;
@@ -68,8 +75,13 @@ export class Controls implements SelectionState {
 
   private onDown(p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void {
     if (over.length > 0 || this.world.over) return; // arayüz düğmesine basıldı
+    if (this.active) {
+      this.secondTap(p);
+      return;
+    }
     this.reset();
     this.active = true;
+    this.primary = p.id;
     this.start = this.buildingAt(p.worldX, p.worldY);
     this.startX = this.lastX = p.worldX;
     this.startY = this.lastY = p.worldY;
@@ -77,21 +89,39 @@ export class Controls implements SelectionState {
     if (this.start) {
       const id = this.start.id;
       this.holdTimer = this.scene.time.delayedCall(HOLD_MS, () => {
-        if (!this.active || this.moved) return;
+        if (!this.active || this.moved || this.sentByTap) return;
         this.held = true;
-        this.sources.clear();
         this.handlers.inspect(id);
       });
     }
   }
 
+  /** Birinci parmak basılıyken başka bir parmağın dokunuşu: kaynaklardan bu binaya gönder. */
+  private secondTap(p: Phaser.Input.Pointer): void {
+    const target = this.buildingAt(p.worldX, p.worldY);
+    if (!target) return;
+    const from = [...this.sources].filter((id) => id !== target.id);
+    if (from.length === 0) return;
+    this.holdTimer?.remove();
+    if (this.held) {
+      this.held = false;
+      this.handlers.inspect(null);
+    }
+    this.sentByTap = true;
+    this.handlers.send(from, target.id);
+  }
+
   private onMove(p: Phaser.Input.Pointer): void {
-    if (!this.active || this.held) return;
+    if (!this.active || p.id !== this.primary) return;
     const x = p.worldX;
     const y = p.worldY;
     if (!this.moved && (x - this.startX) ** 2 + (y - this.startY) ** 2 > DRAG_SLOP * DRAG_SLOP) {
       this.moved = true;
       this.holdTimer?.remove();
+      if (this.held) {
+        this.held = false; // bilgiye baktıktan sonra sürüklemeye geçti
+        this.handlers.inspect(null);
+      }
     }
     if (this.moved && this.sources.size > 0) {
       this.pointer = { x, y };
@@ -108,12 +138,14 @@ export class Controls implements SelectionState {
   }
 
   private onUp(p: Phaser.Input.Pointer): void {
-    if (!this.active) return;
+    if (!this.active || p.id !== this.primary) return;
     const { held, moved, start } = this;
     const sources = [...this.sources];
     this.holdTimer?.remove();
     if (held) {
       this.handlers.inspect(null);
+    } else if (this.sentByTap) {
+      // Gönderim ikinci parmakla yapıldı; birinci parmağın kalkması bir şey yapmaz.
     } else if (moved) {
       const target = this.buildingAt(p.worldX, p.worldY);
       const from = target ? sources.filter((id) => id !== target.id) : [];
@@ -132,6 +164,8 @@ export class Controls implements SelectionState {
     this.holdTimer?.remove();
     this.holdTimer = null;
     this.active = false;
+    this.primary = -1;
+    this.sentByTap = false;
     this.moved = false;
     this.held = false;
     this.start = null;

@@ -3,22 +3,29 @@ import { BUILDING_TYPES, NEUTRAL, SEND_PERCENTS, type BuildingType, type Command
 import type { Building, World } from '../core/world.ts';
 import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, SHAPE } from './art.ts';
 import { COLOR, CSS } from './palette.ts';
-import { RoundButton, textStyle } from './ui.ts';
-import { DEPTH } from './WorldView.ts';
+import { showGuide } from './Guide.ts';
+import { DEPTH, VIEW } from './layout.ts';
+import { Overlay, RoundButton, textStyle } from './ui.ts';
 
 export interface HudHandlers {
   command(cmd: Command): void;
+  /** Sol üstteki menü düğmesi. */
+  pause(): void;
+  resume(): void;
   restart(): void;
+  mainMenu(): void;
 }
 
 export const TYPE_NAME: Record<BuildingType, string> = { village: 'Köy', tower: 'Kule', forge: 'Demirhane' };
 
-const W = 1280;
-const H = 720;
+const W = VIEW.w;
+const H = VIEW.h;
 const BAR = { x: 440, y: 16, w: 400, h: 18 } as const;
 /** Halka menü: düğme yarıçapı, binadan uzaklık, düğmeler arası açı (radyan). */
 const MENU = { button: 38, ring: 98, step: 0.88 } as const;
-const SUN = { r: 11, gap: 30 } as const;
+const SUN = { r: 11, gap: 30, x: 94 } as const;
+/** Sol üstteki menü düğmesi. */
+const PAUSE = { x: 38, y: 38, r: 27 } as const;
 
 /** Bina menüsündeki bir seçenek. */
 interface MenuItem {
@@ -51,6 +58,7 @@ export class Hud {
   private readonly enemyTotal: Phaser.GameObjects.BitmapText;
   private readonly clock: Phaser.GameObjects.BitmapText;
   private readonly stats: Phaser.GameObjects.Text;
+  private readonly enemyStats: Phaser.GameObjects.Text;
   private readonly percentButtons: Array<{ p: SendPercent; button: RoundButton }>;
   private readonly info: Phaser.GameObjects.Text;
   private infoBuilding: number | null = null;
@@ -81,8 +89,8 @@ export class Hud {
           .setDepth(DEPTH.hud),
       );
     this.suns = new Map([
-      [this.you, sunRow(28, 1)],
-      [this.enemy, sunRow(W - 28, -1)],
+      [this.you, sunRow(SUN.x, 1)],
+      [this.enemy, sunRow(W - SUN.x, -1)],
     ]);
     const progress = () => pixel(0, BAR.y + BAR.h / 2 + SUN.r + 4, 0, 3, COLOR.sun);
     this.sunProgress = new Map([
@@ -94,7 +102,12 @@ export class Hud {
     this.youTotal = digits(BAR.x - 10, BAR.y + BAR.h / 2 + 1, DIGIT_SIZE * 1.3, 1);
     this.enemyTotal = digits(BAR.x + BAR.w + 10, BAR.y + BAR.h / 2 + 1, DIGIT_SIZE * 1.3, 0);
     this.clock = digits(W / 2, BAR.y + BAR.h + 15, DIGIT_SIZE * 0.85, 0.5).setTint(0xb8bcc8);
-    this.stats = add.text(14, H - 10, '', { ...textStyle(16), align: 'left' }).setOrigin(0, 1).setDepth(DEPTH.hud);
+    this.stats = add.text(14, H - 10, '', { ...textStyle(16, CSS.youText), align: 'left' }).setOrigin(0, 1).setDepth(DEPTH.hud);
+    this.enemyStats = add
+      .text(W - 14, H - 10, '', { ...textStyle(16, CSS.enemyText), align: 'right' })
+      .setOrigin(1, 1)
+      .setDepth(DEPTH.hud);
+    new RoundButton(scene, PAUSE.x, PAUSE.y, PAUSE.r, 'II', 18, DEPTH.hud, () => handlers.pause());
 
     this.percentButtons = [...SEND_PERCENTS].reverse().map((p, i) => ({
       p,
@@ -160,21 +173,24 @@ export class Hud {
     for (const b of this.percentButtons) b.button.setOn(b.p === this.percent);
   }
 
-  /** Sol alt: savunma, saldırı, hız çarpanları (moral × demirhane). */
+  /** Alt köşeler: senin (sol) ve rakibin (sağ) savunma, saldırı, hız çarpanları (moral × demirhane). */
   private updateStats(): void {
+    this.setText(this.stats, `Sen   ${this.statLine(this.you)}`);
+    this.setText(this.enemyStats, `${this.statLine(this.enemy)}   Rakip`);
+  }
+
+  private statLine(player: PlayerId): string {
     const w = this.world;
     const pct = (v: number) => `%${Math.round(v * 100)}`;
-    const speed = w.rules.morale.levels[w.players[this.you].level].speed;
-    this.setText(
-      this.stats,
-      `Savunma ${pct(w.playerDefense(this.you))}   Saldırı ${pct(w.attackMultiplier(this.you))}   Hız ${pct(speed)}`,
-    );
+    const speed = w.rules.morale.levels[w.players[player].level].speed;
+    return `Savunma ${pct(w.playerDefense(player))}   Saldırı ${pct(w.attackMultiplier(player))}   Hız ${pct(speed)}`;
   }
 
   // ---------------------------------------------------------------- bina menüsü
 
-  get menuOpen(): boolean {
-    return this.menuBuilding !== null;
+  /** Menüsü açık bina; yoksa null. */
+  get menuTarget(): number | null {
+    return this.menuBuilding;
   }
 
   openMenu(id: number): void {
@@ -248,50 +264,37 @@ export class Hud {
     this.info.setPosition(x, y).setVisible(true);
   }
 
-  // ---------------------------------------------------------------- başlangıç
+  // ---------------------------------------------------------------- paneller
 
-  /** Maç, oyuncu ekrana dokunana kadar başlamaz. */
-  showStart(onStart: () => void): void {
-    const add = this.scene.add;
-    const parts: Phaser.GameObjects.GameObject[] = [];
-    const shade = add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.55).setDepth(DEPTH.overlay).setInteractive();
-    parts.push(
-      shade,
-      add.text(W / 2, H / 2 - 110, 'BigWars', textStyle(80, '#ffd23f')).setOrigin(0.5).setDepth(DEPTH.overlay),
-      add
-        .text(W / 2, H / 2, 'Sürükle: asker gönder\nDokun: yükselt / dönüştür\nBasılı tut: bina bilgisi', textStyle(22, CSS.dim))
-        .setLineSpacing(8)
-        .setOrigin(0.5)
-        .setDepth(DEPTH.overlay),
-      add.text(W / 2, H / 2 + 120, 'Başlamak için dokun', textStyle(30)).setOrigin(0.5).setDepth(DEPTH.overlay),
-    );
-    shade.once('pointerdown', () => {
-      for (const o of parts) o.destroy();
-      onStart();
-    });
+  /** Duraklatma menüsü. Maç, `resume` çağrılana kadar durur. */
+  showPause(): void {
+    this.closeMenu();
+    this.closeInfo();
+    const o = new Overlay(this.scene);
+    const cx = W / 2;
+    o.text(cx, 150, 'Duraklatıldı', textStyle(56, '#ffd23f'));
+    const item = (i: number, label: string, color: number, act: () => void) =>
+      o.button(cx, 260 + i * 92, 360, 68, label, color, () => {
+        o.destroy();
+        act();
+      });
+    item(0, 'Devam et', COLOR.you, () => this.handlers.resume());
+    item(1, 'Yeniden başla', COLOR.panel, () => this.handlers.restart());
+    item(2, 'Nasıl oynanır', COLOR.panel, () => showGuide(this.scene, 'Geri', () => this.showPause()));
+    item(3, 'Ana menü', COLOR.panel, () => this.handlers.mainMenu());
   }
-
-  // ---------------------------------------------------------------- maç sonu
 
   showGameOver(won: boolean | null): void {
     this.closeMenu();
     this.closeInfo();
-    const add = this.scene.add;
+    const o = new Overlay(this.scene, 0.6);
+    const cx = W / 2;
     const title = won === null ? 'Berabere' : won ? 'Kazandın!' : 'Kaybettin';
     const s = Math.floor(this.world.tick / this.world.rules.ticksPerSecond);
-    add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setDepth(DEPTH.overlay).setInteractive();
-    add.text(W / 2, H / 2 - 90, title, textStyle(72, won ? '#ffd23f' : CSS.text)).setOrigin(0.5).setDepth(DEPTH.overlay);
-    add
-      .text(W / 2, H / 2 - 20, `Süre ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, textStyle(22, CSS.dim))
-      .setOrigin(0.5)
-      .setDepth(DEPTH.overlay);
-    add
-      .rectangle(W / 2, H / 2 + 70, 280, 72, COLOR.you, 1)
-      .setStrokeStyle(4, COLOR.white, 1)
-      .setDepth(DEPTH.overlay)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.handlers.restart());
-    add.text(W / 2, H / 2 + 70, 'Tekrar oyna', textStyle(28)).setOrigin(0.5).setDepth(DEPTH.overlay);
+    o.text(cx, H / 2 - 110, title, textStyle(72, won ? '#ffd23f' : CSS.text));
+    o.text(cx, H / 2 - 40, `Süre ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, textStyle(22, CSS.dim));
+    o.button(cx, H / 2 + 50, 320, 68, 'Tekrar oyna', COLOR.you, () => this.handlers.restart());
+    o.button(cx, H / 2 + 142, 320, 60, 'Ana menü', COLOR.panel, () => this.handlers.mainMenu());
   }
 
   private setText(t: Phaser.GameObjects.Text | Phaser.GameObjects.BitmapText, s: string): void {

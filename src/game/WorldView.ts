@@ -1,9 +1,11 @@
 import type * as Phaser from 'phaser';
+import { samplePath, type PathSample } from '../core/path.ts';
 import type { BuildingType, GameEvent, PlayerId } from '../core/types.ts';
 import type { Building, World } from '../core/world.ts';
 import { UnitBlitter } from '../render/UnitBlitter.ts';
 import { UNIT_H, UNIT_W } from '../render/sprites.ts';
 import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, SHAPE, UNIT_FRAMES } from './art.ts';
+import { DEPTH } from './layout.ts';
 import { COLOR, ownerColor } from './palette.ts';
 import { SpritePool } from './SpritePool.ts';
 
@@ -15,8 +17,6 @@ export interface SelectionState {
   /** Sürüklerken parmağın konumu. */
   readonly pointer: { readonly x: number; readonly y: number } | null;
 }
-
-export const DEPTH = { ranges: 1, lines: 2, bodies: 3, units: 4, labels: 5, fx: 6, hud: 10, overlay: 20 } as const;
 
 const LANE = 5.5; // sıradaki askerler arası yanal mesafe
 const WALK_RATE = 0.008; // yürüme karesi / ms
@@ -72,6 +72,7 @@ export class WorldView {
   private readonly frames: Phaser.Textures.Frame[];
   /** Son çizilen sıra konumları; o adımda ölen sıraya ateşi çizmek için. */
   private readonly rowPos = new Map<number, { x: number; y: number }>();
+  private readonly sample: PathSample = { x: 0, y: 0, dx: 0, dy: 0 };
   private shots: Shot[] = [];
   private pulses: Pulse[] = [];
 
@@ -199,13 +200,15 @@ export class WorldView {
     for (const row of this.world.rows) {
       const { path } = row;
       const d = Math.min(path.length, row.dist + this.world.speedPerTick(row.owner) * alpha);
-      const cx = path.sx + path.ux * d;
-      const cy = path.sy + path.uy * d;
+      const p = this.sample;
+      samplePath(path, d, row.seg, p);
+      const cx = p.x;
+      const cy = p.y;
       this.rowPos.set(row.id, { x: cx, y: cy });
-      const px = -path.uy;
-      const py = path.ux;
+      const px = -p.dy;
+      const py = p.dx;
       const tint = ownerColor(row.owner, this.you);
-      const flip = path.ux < 0;
+      const flip = p.dx < 0;
       for (let k = 0; k < row.size; k++) {
         const off = (k - (row.size - 1) / 2) * LANE;
         if (used === this.bobs.length) this.bobs.push(this.blitter.create(0, 0, this.frames[0]));

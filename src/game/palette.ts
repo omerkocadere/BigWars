@@ -21,6 +21,9 @@ export const CSS = {
   text: '#ffffff',
   dim: '#b8bcc8',
   outline: '#1a1a22',
+  /** Koyu zeminde okunacak açık tonlar (alt köşelerdeki çarpanlar). */
+  youText: '#8fb8ff',
+  enemyText: '#ffb470',
 } as const;
 
 /** Bina ya da sıra rengi: tarafsız gri, sen mavi, rakipler sırayla. */

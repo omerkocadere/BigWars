@@ -1,7 +1,7 @@
 import { isPresetName, type PresetName } from '../ai/SimpleBot.ts';
 import { MAPS } from '../content/maps/index.ts';
 
-/** Maç ayarları. Adres çubuğundan değiştirilebilir: ?bot=saldirgan&think=10&seed=5&demo */
+/** Maç ayarları. Adres çubuğundan değiştirilebilir: ?bot=saldirgan&think=10&seed=5&demo&play */
 export interface GameConfig {
   readonly map: string;
   readonly bot: PresetName;
@@ -11,6 +11,8 @@ export interface GameConfig {
   readonly seed: number;
   /** Gösteri: senin yerine de bot oynar (?demo=saldirgan). İzlemek ve ölçmek için. */
   readonly demo: PresetName | null;
+  /** Ana menüyü atla, maç hemen başlasın (?play ya da ?demo). Test ve ölçüm için. */
+  readonly skipMenu: boolean;
 }
 
 export function readGameConfig(search: string): GameConfig {
@@ -26,5 +28,6 @@ export function readGameConfig(search: string): GameConfig {
     thinkEvery: Number.isInteger(think) && think >= 1 && think <= 200 ? think : 20,
     seed: q.has('seed') && Number.isInteger(seed) ? seed : Math.floor(Math.random() * 2 ** 31),
     demo: demo === null ? null : isPresetName(demo) ? demo : 'saldirgan',
+    skipMenu: q.has('play') || demo !== null,
   };
 }

@@ -1,5 +1,6 @@
 import { NEUTRAL, SEND_PERCENTS, type Command, type PlayerId, type SendPercent } from '../core/types.ts';
-import type { Building, Path, World } from '../core/world.ts';
+import type { Path } from '../core/path.ts';
+import type { Building, World } from '../core/world.ts';
 import type { Bot, BotFactory } from './bot.ts';
 
 /**
@@ -258,13 +259,22 @@ function towerLosses(world: World, me: PlayerId, path: Path, speed: number): num
 
 /** Yolun, merkezi (cx, cy) ve yarıçapının karesi r2 olan dairenin içinde kalan uzunluğu. */
 function exposure(path: Path, cx: number, cy: number, r2: number): number {
-  const px = cx - path.sx;
-  const py = cy - path.sy;
-  const along = px * path.ux + py * path.uy;
-  const off2 = px * px + py * py - along * along;
-  if (off2 >= r2) return 0;
-  const half = Math.sqrt(r2 - off2);
-  const a = Math.max(0, along - half);
-  const b = Math.min(path.length, along + half);
-  return b > a ? b - a : 0;
+  const { points, cum } = path;
+  let total = 0;
+  for (let s = 0; s + 1 < cum.length; s++) {
+    const len = cum[s + 1] - cum[s];
+    if (len <= 0) continue;
+    const ux = (points[2 * s + 2] - points[2 * s]) / len;
+    const uy = (points[2 * s + 3] - points[2 * s + 1]) / len;
+    const px = cx - points[2 * s];
+    const py = cy - points[2 * s + 1];
+    const along = px * ux + py * uy;
+    const off2 = px * px + py * py - along * along;
+    if (off2 >= r2) continue;
+    const half = Math.sqrt(r2 - off2);
+    const a = Math.max(0, along - half);
+    const b = Math.min(len, along + half);
+    if (b > a) total += b - a;
+  }
+  return total;
 }
