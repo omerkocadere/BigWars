@@ -202,6 +202,26 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
 
 **Karar kapısı:** Kontroller ya da temel his kötüyse Faz 3'e geçilmez; önce düzeltilir.
 
+**Durum (9 Ara 2026):** oynanabilir sürüm hazır; telefonda insan denemesi bekleniyor.
+- **Kod:** `src/game/` (ekran, kontroller, arayüz), `src/render/` (ortak çizim). Adres
+  çubuğu ayarları: `?bot=saldirgan|ekonomist`, `?think=20`, `?seed=5`, `?demo` (iki bot
+  oynar). `?bench` Faz 0 testini açar.
+- **Yapılanlar:**
+  - Sürükle-bırak gönderme ve geçilen binaları birlikte seçme.
+  - Halka menü (yükselt, dönüştür), basılı tutunca bilgi, yüzde seçici.
+  - Üst çubuk, moral güneşleri, çarpanlar, başlangıç ve maç sonu ekranı.
+  - Android'de tam ekran.
+- **Rakip:** `ekonomist`, saniyede bir düşünür. Bu hızda `saldirgan`'ı %74 yeniyor.
+- **Mesafe:** ana köyden ana köye yürüyüş ~12 sn; plandaki başlangıç hedefi (~10 sn)
+  ile uyumlu. Kesin ayar insan denemesinden sonra.
+- **Performans dersi:** Phaser 4'te `Graphics` ve şekil nesneleri her karede yeniden
+  üçgenleniyor. Bu yüzden şekiller açılışta atlasa çizilip resim olarak gösteriliyor.
+  - Kare başına çizim süresi 9,7 ms'den 1,7 ms'ye indi (masaüstü, 1×).
+  - 4× yavaşlatmada oyunun kare başına işi 5,8 ms.
+  - Sık değişen sayılar `Text` yerine bitmap yazı tipiyle yazılıyor, çünkü `Text` her
+    değişimde dokuyu yeniden çiziyor.
+- **Kalan:** gerçek telefonda 1000 askerle ölçüm, 5 kişilik deneme ve geri bildirim.
+
 ### Faz 3 — Yapay zekâ
 **Amaç:** Hem yeni başlayana hem iyi oyuncuya uygun rakip.
 - §2.5'teki sıralayıcı, gereken asker hesabı ve zorluk ayarları.

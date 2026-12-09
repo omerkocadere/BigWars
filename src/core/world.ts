@@ -442,9 +442,14 @@ export class World {
         : b.type === 'tower'
           ? this.rules.tower.levels[b.level - 1].defense
           : this.rules.forge.defense;
-    if (b.owner === NEUTRAL) return base;
-    const forge = this.forgeBonus(b.owner);
-    return base * this.rules.morale.levels[this.players[b.owner].level].defense * (forge ? forge.defense : 1);
+    return b.owner === NEUTRAL ? base : base * this.playerDefense(b.owner);
+  }
+
+  /** Oyuncunun binadan bağımsız savunma çarpanı: moral × demirhane (K6.2). */
+  playerDefense(player: PlayerId): number {
+    if (player === NEUTRAL) return 1;
+    const forge = this.forgeBonus(player);
+    return this.rules.morale.levels[this.players[player].level].defense * (forge ? forge.defense : 1);
   }
 
   /** Sayılan demirhane sayısı; en fazla tablo uzunluğu kadar, dönüşen sayılmaz (K8.1). */

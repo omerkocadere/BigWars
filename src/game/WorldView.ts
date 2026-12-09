@@ -1,0 +1,251 @@
+import type * as Phaser from 'phaser';
+import type { BuildingType, GameEvent, PlayerId } from '../core/types.ts';
+import type { Building, World } from '../core/world.ts';
+import { UnitBlitter } from '../render/UnitBlitter.ts';
+import { UNIT_H, UNIT_W } from '../render/sprites.ts';
+import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, SHAPE, UNIT_FRAMES } from './art.ts';
+import { COLOR, ownerColor } from './palette.ts';
+import { SpritePool } from './SpritePool.ts';
+
+/** Ekranın oyuncu girdisinden okuduğu seçim durumu. */
+export interface SelectionState {
+  readonly sources: ReadonlySet<number>;
+  /** Sürüklerken parmağın altındaki bina. */
+  readonly hover: number | null;
+  /** Sürüklerken parmağın konumu. */
+  readonly pointer: { readonly x: number; readonly y: number } | null;
+}
+
+export const DEPTH = { ranges: 1, lines: 2, bodies: 3, units: 4, labels: 5, fx: 6, hud: 10, overlay: 20 } as const;
+
+const LANE = 5.5; // sıradaki askerler arası yanal mesafe
+const WALK_RATE = 0.008; // yürüme karesi / ms
+const SHOT_MS = 140;
+const CAPTURE_MS = 550;
+const MAX_PIPS = 5;
+/** İlerleme halkasındaki nokta sayısı (yükseltme/dönüşüm). */
+const PROGRESS_DOTS = 16;
+
+interface Shot {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  t: number;
+}
+
+interface Pulse {
+  x: number;
+  y: number;
+  color: number;
+  t: number;
+}
+
+/** Bir binanın ekrandaki parçaları. */
+interface BuildingSprites {
+  readonly range: Phaser.GameObjects.Image;
+  readonly ring: Phaser.GameObjects.Image;
+  readonly body: Phaser.GameObjects.Image;
+  readonly pips: Phaser.GameObjects.Image[];
+  readonly label: Phaser.GameObjects.BitmapText;
+  /** Son çizilen durum; yalnızca değişince güncellenir. */
+  key: string;
+  units: number;
+}
+
+/**
+ * Çekirdeği çizer; hiçbir kuralı değiştirmez. Binalar atlastaki şekil resimleri
+ * (köy daire, kule üçgen, demirhane kare), askerler tek Blitter'da ayrı ayrı çizilir.
+ * Graphics kullanılmaz: Phaser 4'te her karede yeniden üçgenlenip pahalı. Çizgiler, halkalar
+ * ve noktalar havuzdaki resimlerdir.
+ */
+export class WorldView {
+  private readonly world: World;
+  private readonly you: PlayerId;
+  private readonly lines: SpritePool;
+  private readonly dots: SpritePool;
+  private readonly fxLines: SpritePool;
+  private readonly fxRings: SpritePool;
+  private readonly sprites: BuildingSprites[];
+  private readonly blitter: UnitBlitter;
+  private readonly bobs: Phaser.GameObjects.Bob[] = [];
+  private readonly frames: Phaser.Textures.Frame[];
+  /** Son çizilen sıra konumları; o adımda ölen sıraya ateşi çizmek için. */
+  private readonly rowPos = new Map<number, { x: number; y: number }>();
+  private shots: Shot[] = [];
+  private pulses: Pulse[] = [];
+
+  constructor(scene: Phaser.Scene, world: World, you: PlayerId) {
+    this.world = world;
+    this.you = you;
+    const add = scene.add;
+    this.lines = new SpritePool(scene, 'pixel', DEPTH.lines);
+    this.dots = new SpritePool(scene, 'pip', DEPTH.fx);
+    this.fxLines = new SpritePool(scene, 'pixel', DEPTH.fx);
+    this.fxRings = new SpritePool(scene, 'ring', DEPTH.fx);
+    this.blitter = new UnitBlitter(scene, 0, 0, ATLAS);
+    add.existing(this.blitter);
+    this.blitter.setDepth(DEPTH.units);
+    this.frames = UNIT_FRAMES.map((name) => scene.textures.getFrame(ATLAS, name));
+    this.sprites = world.buildings.map((b) => ({
+      range: add.image(b.x, b.y, ATLAS, 'range').setDepth(DEPTH.ranges).setAlpha(0.35),
+      ring: add.image(b.x, b.y, ATLAS, 'ring').setScale(ART_SCALE).setDepth(DEPTH.bodies),
+      body: add.image(b.x, b.y, ATLAS, b.type).setScale(ART_SCALE).setDepth(DEPTH.bodies),
+      pips: Array.from({ length: MAX_PIPS }, () => add.image(b.x, b.y, ATLAS, 'pip').setScale(ART_SCALE).setDepth(DEPTH.bodies)),
+      label: add
+        .bitmapText(b.x, b.y, DIGIT_FONT, '', DIGIT_SIZE)
+        .setLetterSpacing(-6) // rakam hücreleri geniş; sayılar sıkı dursun (2x çizim ölçüsünde)
+        .setOrigin(0.5)
+        .setDepth(DEPTH.labels),
+      key: '',
+      units: -1,
+    }));
+  }
+
+  /** Son adımların olaylarından efekt üretir. */
+  handleEvents(events: readonly GameEvent[], now: number): void {
+    for (const e of events) {
+      if (e.kind === 'shot') {
+        const t = this.world.buildings[e.tower];
+        const row = this.world.rows.find((r) => r.id === e.row);
+        const pos = row ? this.world.rowPosition(row) : this.rowPos.get(e.row);
+        if (pos) this.shots.push({ x1: t.x, y1: t.y - 18, x2: pos.x, y2: pos.y, t: now });
+      } else if (e.kind === 'capture') {
+        const b = this.world.buildings[e.building];
+        this.pulses.push({ x: b.x, y: b.y, color: ownerColor(e.to, this.you), t: now });
+      }
+    }
+  }
+
+  /** `alpha`: son adımdan bu yana geçen adım kesri (0..1), yürüyüşü yumuşatır. */
+  draw(alpha: number, now: number, sel: SelectionState): void {
+    for (const b of this.world.buildings) this.updateBuilding(b, sel);
+    this.drawLines(sel);
+    this.drawUnits(alpha, now);
+    this.drawFx(now);
+  }
+
+  private updateBuilding(b: Building, sel: SelectionState): void {
+    const s = this.sprites[b.id];
+    const selected = sel.sources.has(b.id);
+    const hovered = sel.pointer !== null && sel.hover === b.id;
+    s.ring.setVisible(selected || hovered).setTint(hovered && !selected ? COLOR.sun : COLOR.white);
+
+    // Sahip, tür ya da seviye değişince şekli güncelle.
+    const key = `${b.owner}:${b.type}:${b.level}`;
+    if (key !== s.key) {
+      s.key = key;
+      const color = ownerColor(b.owner, this.you);
+      s.body.setFrame(b.type).setTint(color);
+      s.label.y = b.y + labelOffset(b.type);
+      const isTower = b.type === 'tower';
+      s.range.setVisible(isTower).setTint(color);
+      if (isTower) s.range.setScale(this.world.rules.tower.levels[b.level - 1].range / SHAPE.range);
+      const pips = b.type === 'forge' ? 0 : b.level; // demirhanenin seviyesi yok
+      const y = b.y - this.world.rules.radius - (isTower ? 18 : 12);
+      s.pips.forEach((p, i) => p.setVisible(i < pips).setPosition(b.x + (i - (pips - 1) / 2) * 9, y));
+    }
+    const n = Math.floor(b.units); // K2.2: ekranda aşağı yuvarlanır
+    if (n !== s.units) {
+      s.units = n;
+      s.label.setText(String(n));
+    }
+  }
+
+  /** Sürükleme çizgileri ve yükseltme/dönüşüm ilerlemesi (binanın çevresinde dolan noktalar). */
+  private drawLines(sel: SelectionState): void {
+    this.lines.begin();
+    if (sel.pointer && sel.sources.size > 0) {
+      const target = sel.hover !== null ? this.world.buildings[sel.hover] : null;
+      const tx = target ? target.x : sel.pointer.x;
+      const ty = target ? target.y : sel.pointer.y;
+      for (const id of sel.sources) {
+        if (id === sel.hover) continue;
+        const s = this.world.buildings[id];
+        this.lines.line(s.x, s.y, tx, ty, 6, COLOR.white, 0.55);
+      }
+    }
+    this.lines.end();
+
+    this.dots.begin();
+    const { rules, tick } = this.world;
+    for (const b of this.world.buildings) {
+      if (!b.task) continue;
+      const total =
+        b.task.kind === 'convert'
+          ? rules.conversionTicks
+          : (b.type === 'village' ? rules.village : rules.tower).levels[b.level].upgradeTicks;
+      const done = Math.min(1, Math.max(0, 1 - (b.task.endTick - tick) / total));
+      const shown = Math.ceil(done * PROGRESS_DOTS);
+      const r = rules.radius + 9;
+      const color = b.task.kind === 'convert' ? COLOR.sun : COLOR.white;
+      for (let i = 0; i < shown; i++) {
+        const a = -Math.PI / 2 + (Math.PI * 2 * i) / PROGRESS_DOTS;
+        this.dots
+          .next()
+          .setPosition(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r)
+          .setScale(ART_SCALE * 0.8)
+          .setTint(color);
+      }
+    }
+    this.dots.end();
+  }
+
+  private drawUnits(alpha: number, now: number): void {
+    const list = this.blitter.drawList;
+    list.length = 0;
+    this.rowPos.clear();
+    let used = 0;
+    for (const row of this.world.rows) {
+      const { path } = row;
+      const d = Math.min(path.length, row.dist + this.world.speedPerTick(row.owner) * alpha);
+      const cx = path.sx + path.ux * d;
+      const cy = path.sy + path.uy * d;
+      this.rowPos.set(row.id, { x: cx, y: cy });
+      const px = -path.uy;
+      const py = path.ux;
+      const tint = ownerColor(row.owner, this.you);
+      const flip = path.ux < 0;
+      for (let k = 0; k < row.size; k++) {
+        const off = (k - (row.size - 1) / 2) * LANE;
+        if (used === this.bobs.length) this.bobs.push(this.blitter.create(0, 0, this.frames[0]));
+        const bob = this.bobs[used++];
+        bob.x = cx + px * off - UNIT_W / 2;
+        bob.y = cy + py * off - UNIT_H + 3;
+        bob.tint = tint;
+        bob.flipX = flip;
+        bob.setFrame(this.frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) & 3]);
+        list.push(bob);
+      }
+    }
+    list.sort((a, b) => a.y - b.y);
+  }
+
+  private drawFx(now: number): void {
+    this.fxLines.begin();
+    this.shots = this.shots.filter((s) => now - s.t < SHOT_MS);
+    for (const s of this.shots) {
+      this.fxLines.line(s.x1, s.y1, s.x2, s.y2, 3, COLOR.sun, 1 - (now - s.t) / SHOT_MS);
+    }
+    this.fxLines.end();
+
+    this.fxRings.begin();
+    this.pulses = this.pulses.filter((p) => now - p.t < CAPTURE_MS);
+    for (const p of this.pulses) {
+      const k = (now - p.t) / CAPTURE_MS;
+      const radius = this.world.rules.radius + 6 + 40 * k;
+      this.fxRings
+        .next()
+        .setPosition(p.x, p.y)
+        .setScale((ART_SCALE * radius) / SHAPE.ring)
+        .setTint(p.color)
+        .setAlpha(1 - k);
+    }
+    this.fxRings.end();
+  }
+}
+
+/** Rakamın şeklin içinde ortalanması için dikey kayma (üçgenin ağırlık merkezi aşağıda). */
+function labelOffset(type: BuildingType): number {
+  return type === 'tower' ? 6 : 1;
+}

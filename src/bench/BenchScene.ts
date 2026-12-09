@@ -4,7 +4,7 @@ import type { BenchParams } from './params.ts';
 import { FrameRecorder, type FrameSummary } from './perf.ts';
 import { mulberry32 } from '../core/rng.ts';
 import { insertionSortBy } from './sort.ts';
-import { UnitBlitter } from './UnitBlitter.ts';
+import { UnitBlitter } from '../render/UnitBlitter.ts';
 
 /**
  * Faz 0 performans kapısı: 20 bina arasında sürekli yürüyen 2000 asker.
