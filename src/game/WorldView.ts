@@ -236,8 +236,11 @@ export class WorldView {
       const py = p.dx;
       const tint = ownerColor(row.owner, this.you);
       const flip = p.dx < 0;
+      // Bölünmüş sıranın parçası, bütün sıradaki yerinde durur: binadan önce ve sonra iki
+      // parça yan yana tek sıra gibi görünür (K5.5).
+      const first = row.slots > 0 ? row.slot - (row.slots - 1) / 2 : -(row.size - 1) / 2;
       for (let k = 0; k < row.size; k++) {
-        const off = (k - (row.size - 1) / 2) * LANE;
+        const off = (first + k) * LANE;
         if (used === this.bobs.length) this.bobs.push(this.blitter.create(0, 0, this.frames[0]));
         const bob = this.bobs[used++];
         bob.x = cx + px * off - UNIT_W / 2;

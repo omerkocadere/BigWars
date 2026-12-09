@@ -148,22 +148,36 @@ describe('gönderme (K5)', () => {
     expect(w.dispatches.map((d) => d.remaining)).toEqual([8, 1]); // 35×25% = 8.75 → 8; 3×25% = 0.75 → 1
   });
 
-  it('yolu kesen binanın iki yanından paylaşarak geçiyor (K5.5)', () => {
-    // Aradaki tarafsız bina düz yolun tam ortasında: sıralar sırayla iki yandan gider.
+  it('yolu kesen binada sıra ikiye bölünüyor: sağdakiler sağdan, soldakiler soldan (K5.5)', () => {
+    // Aradaki tarafsız bina düz yolun tam ortasında: her 8'lik sıranın 4'ü bir yandan, 4'ü öbür yandan.
     const w = world([b('tower', 1, 1, 40, 100, 360), b('tower', 1, 1, 0, 700, 360), b('village', 1, 0, 10, 400, 360), P2_CORNER]);
     const route = w.route(0, 1);
     expect(route.paths).toHaveLength(2);
     expect(route.share).toBe(0.5);
     w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
-    const used: number[] = [];
-    for (let i = 0; i < 40 && w.dispatches.length > 0; i++) {
-      const before = w.rows.length;
-      w.step();
-      for (const r of w.rows.slice(before)) used.push(route.paths.indexOf(r.path));
-    }
-    expect(used).toEqual([0, 1, 0, 1, 0]);
+    w.step();
+    const [a, c] = w.rows;
+    expect([a.size, c.size]).toEqual([4, 4]);
+    expect([a.slots, c.slots]).toEqual([8, 8]);
+    expect(new Set([a.path, c.path]).size).toBe(2);
+    // Sağdan dolanan parça sıranın sağ ucunu (4..7) alır.
+    const right = route.sides[0] > 0 ? route.paths[0] : route.paths[1];
+    expect((a.path === right ? a : c).slot).toBe(4);
+    expect((a.path === right ? c : a).slot).toBe(0);
     settle(w);
     expect(w.buildings[1].units).toBe(40); // takviye: hepsi vardı
+  });
+
+  it('bina kıyıdaysa sıranın çoğu kısa yandan gidiyor', () => {
+    const w = world([b('tower', 1, 1, 8, 100, 360), b('tower', 1, 1, 0, 700, 360), b('village', 1, 0, 10, 400, 390), P2_CORNER]);
+    const route = w.route(0, 1);
+    expect(route.share).toBeCloseTo(0.75, 6);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    w.step();
+    expect(w.rows.map((r) => [route.paths.indexOf(r.path), r.size])).toEqual([
+      [0, 6],
+      [1, 2],
+    ]);
   });
 });
 

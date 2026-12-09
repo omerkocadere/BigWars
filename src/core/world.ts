@@ -46,7 +46,7 @@ export interface Dispatch {
   remaining: number;
   /** Önceki sıranın yürüdüğü mesafe; rowSpacing'e ulaşınca yeni sıra çıkar. */
   gap: number;
-  /** İki yollu gönderimde sıraları paylaştıran birikim (K5.5); 0,5'ten başlar. */
+  /** İki yollu gönderimde sıradaki askerleri iki yana paylaştıran birikim (K5.5); 0,5'ten başlar. */
   split: number;
 }
 
@@ -58,6 +58,12 @@ export interface Row {
   readonly to: number;
   readonly path: Path;
   size: number;
+  /**
+   * Bölünmüş sıranın parçasıysa (K5.5): sıradaki yeri (soldan, 0'dan) ve bütün sıranın boyu.
+   * Bölünmemiş sırada `slots` 0'dır. Yalnızca çizim için; kurallara etkisi yok.
+   */
+  readonly slot: number;
+  readonly slots: number;
   dist: number;
   /** Yoldaki parça (samplePath ipucu) ve konum; her adımda güncellenir. */
   seg: number;
@@ -285,21 +291,7 @@ export class World {
             d.gap -= rowSpacing;
             d.remaining -= size;
             b.units = snap(b.units - size);
-            const path = this.rowPath(d);
-            const row: Row = {
-              id: this.nextRowId++,
-              owner: d.owner,
-              from: d.from,
-              to: d.to,
-              path,
-              size,
-              dist: 0,
-              seg: 0,
-              x: path.points[0],
-              y: path.points[1],
-            };
-            this.rows.push(row);
-            this.emit({ kind: 'depart', row: row.id, from: d.from, to: d.to, size });
+            this.launch(d, size);
             if (d.remaining <= 0) keep = false;
           }
         }
@@ -523,16 +515,43 @@ export class World {
     return this.route(from, to).paths[0];
   }
 
-  /** Çıkan sıranın yolu: iki yol varsa sıralar `share` oranında paylaşılır (K5.5). */
-  private rowPath(d: Dispatch): Path {
-    const { paths, share } = this.route(d.from, d.to);
-    if (paths.length === 1) return paths[0];
-    d.split = snap(d.split + share);
-    if (d.split >= 1) {
-      d.split = snap(d.split - 1);
-      return paths[0];
+  /**
+   * Bir sıra yola çıkar. Yolu bir bina kesiyorsa sıra ikiye bölünür: sağdaki askerler sağ
+   * yandan, soldakiler sol yandan dolanır; kısa yanın payı `share` (K5.5).
+   */
+  private launch(d: Dispatch, size: number): void {
+    const { paths, share, sides } = this.route(d.from, d.to);
+    if (paths.length === 1) {
+      this.addRow(d, paths[0], size, 0, 0);
+      return;
     }
-    return paths[1];
+    const total = snap(d.split + size * share);
+    const short = Math.min(size, Math.floor(total));
+    d.split = snap(total - short);
+    const long = size - short;
+    // Yerler soldan sağa: sağdan dolanan parça sıranın sağ ucundaki askerlerdir.
+    const shortRight = sides[0] > 0;
+    if (short > 0) this.addRow(d, paths[0], short, shortRight ? long : 0, size);
+    if (long > 0) this.addRow(d, paths[1], long, shortRight ? 0 : short, size);
+  }
+
+  private addRow(d: Dispatch, path: Path, size: number, slot: number, slots: number): void {
+    const row: Row = {
+      id: this.nextRowId++,
+      owner: d.owner,
+      from: d.from,
+      to: d.to,
+      path,
+      size,
+      slot,
+      slots,
+      dist: 0,
+      seg: 0,
+      x: path.points[0],
+      y: path.points[1],
+    };
+    this.rows.push(row);
+    this.emit({ kind: 'depart', row: row.id, from: d.from, to: d.to, size });
   }
 
   /** Sıranın haritadaki konumu. */

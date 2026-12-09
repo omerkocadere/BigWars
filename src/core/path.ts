@@ -16,10 +16,15 @@ export interface Path {
 
 /** İki bina arasındaki yol(lar). */
 export interface Route {
-  /** Bir ya da iki yol. İkincisi, düz yolu kesen binanın öbür yanından dolanır. */
+  /**
+   * Bir ya da iki yol. İki yolsa ikisi binaya yaklaşana kadar aynı çizgide gider, binanın
+   * iki yanından dolanır ve binayı geçince yine birleşir.
+   */
   readonly paths: readonly Path[];
-  /** Sıraların paths[0]'a giden payı (0,5..1); tek yolda 1. */
+  /** Her sıradaki askerlerin paths[0]'a giden payı (0,5..1); tek yolda 1. */
   readonly share: number;
+  /** Her yolun binayı hangi yanından geçtiği, yürüyüş yönüne göre: +1 sağ, −1 sol; tek yolda 0. */
+  readonly sides: readonly number[];
 }
 
 /** Yolun bir noktası ve o andaki yürüyüş yönü (birim vektör). */
@@ -49,12 +54,25 @@ export interface PathOptions {
 }
 
 const MAX_DEPTH = 4;
+/**
+ * Binanın etrafındaki yayın yarıçapı, `clearance` katı. Yay ~15°'lik kirişlerden oluşur;
+ * kirişin merkeze uzaklığı r × cos 7,5° ≈ 0,99 r, yani hep `clearance`'ın dışında.
+ */
+const ARC_RADIUS = 1.08;
+/** Yay parçasının en uzun kirişi, yarıçap katı (2 × sin 7,5° ≈ 0,26 → ~15°). */
+const ARC_CHORD = 0.26;
+/** Bundan yumuşak köşeler (cos > 0,94, yani ~20°'den az dönüş) kavislenmez; yay köşeleri böyle. */
+const SMOOTH_COS = 0.94;
 /** Köşe kavisi: köşeden önce ve sonra en çok bu kadar yol kavise ayrılır. */
 const TURN = 45;
 /** Bir kavisteki düz parça sayısı. */
 const TURN_STEPS = 6;
 /** İkinci yol birincisinden bu kattan uzunsa kullanılmaz (askerler hep kısa yoldan gider). */
 const MAX_ALT_RATIO = 1.25;
+/** Sıra binaya (yarıçap + pay) × bu kadar kala ikiye ayrılır, geçince aynı uzaklıkta birleşir. */
+const SPLIT_LEAD = 1.6;
+/** Ayrılma ve birleşme noktası bina kenarına bundan yakın olamaz. */
+const SPLIT_MARGIN = 20;
 /** Kare: `**` yerine çarpma (K1.2: üs alma kullanılmaz). */
 const sq = (v: number) => v * v;
 /** Çekirdekteki gibi 1e-6'ya yuvarlar: ayna haritada iki tarafın yolu birebir aynı uzunlukta olur. */
@@ -66,17 +84,63 @@ const snap = (v: number) => Math.round(v * 1e6) / 1e6;
  * Düz yolu kesen ilk engelin öbür yanından ikinci bir yol da kurulur.
  */
 export function buildRoute(from: Circle, to: Circle, obstacles: readonly Circle[], o: PathOptions): Route {
-  const main = finish([from.x, from.y, ...detour(from.x, from.y, to.x, to.y, obstacles, o, 0, false), to.x, to.y], o);
+  const way = (flip: boolean) =>
+    finish([from.x, from.y, ...detour(from.x, from.y, to.x, to.y, obstacles, o, 0, flip), to.x, to.y], o);
+  const plain = way(false);
+  const single = (p: Path): Route => ({ paths: [p], share: 1, sides: [0] });
   const hit = firstBlocker(from.x, from.y, to.x, to.y, obstacles, o.clearance);
-  if (!hit) return { paths: [main], share: 1 };
-  const alt = finish([from.x, from.y, ...detour(from.x, from.y, to.x, to.y, obstacles, o, 0, true), to.x, to.y], o);
-  if (!inside(alt, o)) return { paths: [main], share: 1 };
-  if (!inside(main, o)) return { paths: [alt], share: 1 }; // kısa yan haritadan taşıyor
-  if (alt.length > main.length * MAX_ALT_RATIO) return { paths: [main], share: 1 };
+  if (!hit) return single(plain);
+
+  // Ayrılma (S) ve birleşme (M) noktaları düz çizginin üstünde, binanın önünde ve arkasında.
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  const ux = dx / len;
+  const uy = dy / len;
+  const along = hit.t * len;
+  const lead = o.clearance * SPLIT_LEAD;
+  const edge = o.radius + SPLIT_MARGIN;
+  const s = along - lead >= edge ? { x: from.x + ux * (along - lead), y: from.y + uy * (along - lead) } : null;
+  const m = along + lead <= len - edge ? { x: from.x + ux * (along + lead), y: from.y + uy * (along + lead) } : null;
+  const split = (flip: boolean) => {
+    const pts = [from.x, from.y];
+    const a = s ?? from;
+    const b = m ?? to;
+    if (s) pts.push(...detour(from.x, from.y, s.x, s.y, obstacles, o, 0, false), s.x, s.y);
+    pts.push(...detour(a.x, a.y, b.x, b.y, obstacles, o, 0, flip));
+    if (m) pts.push(m.x, m.y, ...detour(m.x, m.y, to.x, to.y, obstacles, o, 0, false));
+    pts.push(to.x, to.y);
+    return finish(pts, o);
+  };
+  const main = split(false);
+  const alt = split(true);
+  if (!inside(alt, o) || !inside(main, o)) {
+    if (inside(plain, o)) return single(plain);
+    const other = way(true);
+    return single(inside(other, o) ? other : plain); // kısa yan haritadan taşıyorsa öbür yandan
+  }
+  if (alt.length > main.length * MAX_ALT_RATIO) return single(plain);
   // Bina düz yolun tam ortasındaysa yarı yarıya; yola ne kadar kıyıdan değiyorsa o kadar
   // çok asker kısa yandan gider.
   const off = Math.sqrt(sq(hit.px - hit.c.x) + sq(hit.py - hit.c.y)) / o.clearance;
-  return { paths: [main, alt], share: snap(0.5 + 0.5 * Math.min(1, off)) };
+  const side = sideOf(main, hit.c, ux, uy);
+  return { paths: [main, alt], share: snap(0.5 + 0.5 * Math.min(1, off)), sides: [side, -side] };
+}
+
+/** Yolun binayı hangi yanından geçtiği: binaya en yakın noktası yürüyüş yönünün sağındaysa +1. */
+function sideOf(p: Path, c: Circle, ux: number, uy: number): number {
+  let best = Infinity;
+  let side = 1;
+  for (let i = 0; i < p.points.length; i += 2) {
+    const rx = p.points[i] - c.x;
+    const ry = p.points[i + 1] - c.y;
+    const d2 = rx * rx + ry * ry;
+    if (d2 < best) {
+      best = d2;
+      side = rx * -uy + ry * ux >= 0 ? 1 : -1; // sağ dik = (−uy, ux), ekran y'si aşağı
+    }
+  }
+  return side;
 }
 
 /** Tek yol: düz yolu kesen binanın kısa yanından. */
@@ -89,8 +153,16 @@ function finish(corners: number[], o: PathOptions): Path {
   const n = corners.length;
   trimEnd(corners, 0, 2, o.radius);
   trimEnd(corners, n - 2, n - 4, o.radius);
-  const points = round(corners);
-  for (let i = 0; i < points.length; i++) points[i] = snap(points[i]);
+  // Yuvarla; art arda iki kavis uç uca değiyorsa aynı nokta iki kez çıkar: tekini at.
+  const points: number[] = [];
+  const raw = round(corners);
+  for (let i = 0; i < raw.length; i += 2) {
+    const x = snap(raw[i]);
+    const y = snap(raw[i + 1]);
+    const n = points.length;
+    if (n >= 2 && points[n - 2] === x && points[n - 1] === y) continue;
+    points.push(x, y);
+  }
   const cum = [0];
   for (let i = 2; i < points.length; i += 2) {
     const dx = points[i] - points[i - 2];
@@ -118,7 +190,8 @@ function round(c: readonly number[]): number[] {
     const lenIn = Math.sqrt(inX * inX + inY * inY);
     const lenOut = Math.sqrt(outX * outX + outY * outY);
     const l = Math.min(TURN, lenIn / 2, lenOut / 2);
-    if (l < 1) {
+    const smooth = lenIn > 0 && lenOut > 0 && (inX * outX + inY * outY) / (lenIn * lenOut) > SMOOTH_COS;
+    if (l < 1 || smooth) {
       out.push(wx, wy);
       continue;
     }
@@ -207,22 +280,71 @@ function detour(
     nx = -nx;
     ny = -ny;
   }
-  // Ara noktayı, iki yeni parça da engelden yeterince uzak geçene kadar dışarı it.
-  let r = o.clearance * 1.2;
-  let wx = c.x + nx * r;
-  let wy = c.y + ny * r;
-  for (let i = 0; i < 12; i++) {
-    if (segmentDist2(c, x1, y1, wx, wy) >= sq(o.clearance) && segmentDist2(c, wx, wy, x2, y2) >= sq(o.clearance)) break;
-    r *= 1.15;
-    wx = c.x + nx * r;
-    wy = c.y + ny * r;
-  }
+  // Binanın etrafından dolan: teğet boyunca yaklaş, binayı sabit uzaklıkta yayla geç, öbür
+  // teğetle ayrıl. Yayın köşeleri çember üstünde; kirişler de binadan `clearance` uzakta kalır.
+  const r = o.clearance * ARC_RADIUS;
+  const t1 = tangent(x1, y1, c, r, nx, ny);
+  const t2 = tangent(x2, y2, c, r, nx, ny);
   return [
-    ...detour(x1, y1, wx, wy, obstacles, o, depth + 1, false),
-    wx,
-    wy,
-    ...detour(wx, wy, x2, y2, obstacles, o, depth + 1, false),
+    ...detour(x1, y1, t1.x, t1.y, obstacles, o, depth + 1, false),
+    ...arc(c, r, t1, t2, nx, ny, x2 - x1, y2 - y1),
+    ...detour(t2.x, t2.y, x2, y2, obstacles, o, depth + 1, false),
   ];
+}
+
+/** (ax, ay)'dan merkezi c, yarıçapı r olan çembere çizilen teğetin, n yanındaki değme noktası. */
+function tangent(ax: number, ay: number, c: Circle, r: number, nx: number, ny: number): { x: number; y: number } {
+  const vx = ax - c.x;
+  const vy = ay - c.y;
+  const d = Math.sqrt(vx * vx + vy * vy);
+  if (d <= r) return { x: c.x + nx * r, y: c.y + ny * r }; // nokta çemberin içinde: doğrudan yana
+  const ux = vx / d;
+  const uy = vy / d;
+  const ca = r / d;
+  const sa = Math.sqrt(1 - ca * ca);
+  const p1 = { x: c.x + r * (ca * ux - sa * uy), y: c.y + r * (ca * uy + sa * ux) };
+  const p2 = { x: c.x + r * (ca * ux + sa * uy), y: c.y + r * (ca * uy - sa * ux) };
+  const d1 = (p1.x - c.x) * nx + (p1.y - c.y) * ny;
+  const d2 = (p2.x - c.x) * nx + (p2.y - c.y) * ny;
+  return d1 >= d2 ? p1 : p2;
+}
+
+/**
+ * Çember üstünde t1'den t2'ye, n yanından geçen yay (uçlar dahil). Parça sayısı kiriş
+ * uzunluğundan seçilir: her parça ~15°. Açı hesabı yok, yalnızca dört işlem ve karekök.
+ */
+function arc(
+  c: Circle,
+  r: number,
+  t1: { x: number; y: number },
+  t2: { x: number; y: number },
+  nx: number,
+  ny: number,
+  dx: number,
+  dy: number,
+): number[] {
+  const mid = { x: c.x + nx * r, y: c.y + ny * r };
+  // Yürüyüş yönündeki sıralama: t1, yanın ortası, t2.
+  const a1 = (t1.x - c.x) * dx + (t1.y - c.y) * dy;
+  const a2 = (t2.x - c.x) * dx + (t2.y - c.y) * dy;
+  const stops = a1 < 0 && a2 > 0 ? [t1, mid, t2] : a1 < a2 ? [t1, t2] : [mid];
+  const out = [stops[0].x, stops[0].y];
+  for (let i = 1; i < stops.length; i++) {
+    const ax = stops[i - 1].x - c.x;
+    const ay = stops[i - 1].y - c.y;
+    const bx = stops[i].x - c.x;
+    const by = stops[i].y - c.y;
+    const chord = Math.sqrt(sq(bx - ax) + sq(by - ay));
+    const pieces = Math.max(1, Math.ceil(chord / (r * ARC_CHORD)));
+    for (let k = 1; k <= pieces; k++) {
+      const t = k / pieces;
+      const x = ax + (bx - ax) * t;
+      const y = ay + (by - ay) * t;
+      const l = Math.sqrt(x * x + y * y);
+      if (l > 1e-9) out.push(c.x + (x / l) * r, c.y + (y / l) * r);
+    }
+  }
+  return out;
 }
 
 /** Parçayı kesen engellerden başlangıca en yakın olanı ve parçadaki en yakın noktası. */
@@ -241,14 +363,6 @@ function firstBlocker(x1: number, y1: number, x2: number, y2: number, obstacles:
     if (!best || t < best.t) best = { c, px, py, t };
   }
   return best;
-}
-
-function segmentDist2(c: Circle, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 > 0 ? Math.max(0, Math.min(1, ((c.x - x1) * dx + (c.y - y1) * dy) / len2)) : 0;
-  return sq(c.x - (x1 + t * dx)) + sq(c.y - (y1 + t * dy));
 }
 
 /** `corners[at]` köşesini `toward` köşesine doğru `by` kadar kaydırır (parçadan uzun değil). */

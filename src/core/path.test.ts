@@ -40,9 +40,11 @@ describe('buildPath (K5.5)', () => {
   });
 
   it('engel tam ortadaysa harita merkezine doğru döner', () => {
-    // Yol harita merkezinin üstünde; merkez aşağıda kaldığı için aşağıdan dolanmalı.
+    // Yol harita merkezinin üstünde; merkez aşağıda kaldığı için kısa yol aşağıdan dolanmalı.
     const p = buildPath({ x: 200, y: 200 }, { x: 600, y: 200 }, [{ x: 400, y: 200 }], OPTS);
-    expect(p.points[3]).toBeGreaterThan(200);
+    const ys = p.points.filter((_, i) => i % 2 === 1);
+    expect(Math.max(...ys)).toBeGreaterThan(200 + OPTS.clearance / 2);
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(200 - 1e-6);
   });
 
   it('kenara değmeyen bina yolu bozmaz', () => {
@@ -71,6 +73,12 @@ describe('iki yanlı yol (K5.5)', () => {
     const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [obstacle], OPTS);
     expect(r.paths).toHaveLength(2);
     expect(r.share).toBe(0.5);
+    expect(r.sides[0]).toBe(-r.sides[1]);
+    // Binaya yaklaşana kadar ve binayı geçtikten sonra iki yol aynı çizgide (sıra birlikte yürür).
+    const [a, b] = r.paths;
+    expect(a.points.slice(0, 4)).toEqual(b.points.slice(0, 4));
+    expect(a.points.slice(-4)).toEqual(b.points.slice(-4));
+    expect(a.points[1]).toBe(300);
     const side = (p: Path) => Math.sign(p.points[p.points.length / 2 | 1] - obstacle.y);
     // İki yol binanın ayrı yanlarından geçer ve ikisi de binaya yaklaşmaz.
     expect(side(r.paths[0])).toBe(-side(r.paths[1]));

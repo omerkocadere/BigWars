@@ -49,6 +49,7 @@ export function stateHash(world: World): number {
     num(r.owner);
     num(r.to);
     num(r.size);
+    num(r.slot);
     num(r.dist);
   }
   return h >>> 0;

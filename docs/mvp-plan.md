@@ -242,8 +242,13 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
   - Menü açıkken başka binaya dokununca onun menüsü açılıyor.
   - Askerler binaların etrafından dolanıyor (çekirdek kuralı, K5.5).
   - Rakibin savunma, saldırı ve hız yüzdeleri sağ altta.
-  - Dolanan yollardan sonra 2000 bot maçında taraf dengesi %49,4. Belirlenimlilik korunuyor.
-- **Kalan:** gerçek telefonda 1000 askerle ölçüm, 5 kişilik deneme ve geri bildirim.
+  - Yollar binaya teğet yaklaşıp yayla dolanıyor; en sert dönüş 18,6°. Her 8'li sıra binanın
+    iki yanına bölünüp sonra birleşiyor (K5.5).
+  - Aynı botla 1000 maçta taraf dengesi %49,9 / %50,1. Belirlenimlilik korunuyor.
+- **Telefonda akıcılık (10 Ara 2026, Mali-G72):** menüdeki gizli test, 1049 asker yoldayken
+  59,6 fps, takılma %0,3, kare aralığı p95 19,9 / p99 24,6 ms, işlem 6,2 / 8,2 ms. "1000 asker
+  akıcı" ölçütü geçti.
+- **Kalan:** 5 kişilik deneme ve geri bildirim.
 
 ### Faz 3 — Yapay zekâ
 **Amaç:** Hem yeni başlayana hem iyi oyuncuya uygun rakip.
