@@ -3,6 +3,7 @@ import * as Phaser from 'phaser';
 import { BenchScene } from './bench/BenchScene.ts';
 import { buildSuite } from './bench/params.ts';
 import { initAudio } from './game/audio.ts';
+import { loadBaked } from './game/baked.ts';
 import { readGameConfig } from './game/config.ts';
 import { GameScene } from './game/GameScene.ts';
 import { MenuScene } from './game/MenuScene.ts';
@@ -24,6 +25,9 @@ const scene = new URLSearchParams(search).has('bench')
       : [menu, game, online];
 
 initAudio();
+
+// Pişirilmiş bina ve asker resimleri atlas kurulmadan önce yüklenmiş olmalı.
+await loadBaked();
 
 new Phaser.Game({
   type: Phaser.AUTO,

@@ -2,15 +2,14 @@ import type * as Phaser from 'phaser';
 import { samplePath, type PathSample } from '../core/path.ts';
 import type { GameEvent } from '../core/types.ts';
 import type { Building, Row, World } from '../core/world.ts';
-import { archerY, labelAt, smokeAt } from '../render/buildings.ts';
-import { tierFor, WARRIOR } from '../render/medieval.ts';
 import { PILL } from '../render/ui-art.ts';
 import { UnitBlitter } from '../render/UnitBlitter.ts';
-import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin, DIGIT_FONT, DIGIT_SIZE, HD, SHAPE, unitFrames } from './art.ts';
+import { archerY, ART_SCALE, ATLAS, buildingFrame, buildingOrigin, DIGIT_FONT, DIGIT_SIZE, HD, labelAt, SHAPE, smokeAt, unitFrames, WARRIOR } from './art.ts';
 import { DEPTH } from './layout.ts';
 import { COLOR, type PlayerColors } from './palette.ts';
 import { SpritePool } from './SpritePool.ts';
 import { sound } from './sound.ts';
+import { tierFor } from './tiers.ts';
 
 /** Ekranın oyuncu girdisinden okuduğu seçim durumu. */
 export interface SelectionState {
@@ -426,7 +425,7 @@ export class WorldView {
       bob.y = (y + 1 - WARRIOR.footY) * HD;
       bob.flipX = flip;
       bob.alpha = fade;
-      bob.setFrame(frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) & 3]);
+      bob.setFrame(frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) % frames.length]);
       list.push(bob);
     }
     return used;

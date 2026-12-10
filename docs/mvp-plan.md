@@ -373,6 +373,24 @@ oyun sırasında filtre yok (ucuz telefonda hız için).
 - **Ölçüm:** masaüstünde 1075 askerle 60 fps.
 - **Kalan:** ses, telefonda ölçüm, İngilizce metin.
 
+**Durum (10 Ara 2026): 3B modellerden pişirilmiş binalar ve askerler.** Elle çizilen bina
+ve asker kodu (`render/buildings.ts`, `render/medieval.ts`) kaldırıldı.
+- **Kaynak:** Kenney'nin ücretsiz (CC0) paketleri: Castle Kit, Fantasy Town Kit, Mini
+  Characters, Survival Kit. Yalnızca kullanılan modeller `art-src/kenney/` altında, her paketin
+  lisansıyla.
+- **Pişirme** (`bake.html`, `src/bake/`): `npm run dev` açıkken `/bake.html` açılır.
+  - three.js modelleri oyunun bakışıyla çizer: dik izdüşüm, hafif yukarıdan, ışık sol üstten.
+  - Her resim iki katmandır: kendi renginde resim (gölge ve kontur dahil) ve takım rengine
+    boyanan gri katman (çatı, bayrak, giysi, sorguç, kalkan).
+  - Sonuç `src/assets/baked/sprites.png` ve `sprites.json` olarak yazılır. Oyun açılışta bu
+    sayfayı yükler, atlasa kopyalar; askerleri her oyuncu rengine bir kez boyar.
+  - three.js yalnızca geliştirme aracıdır, oyun paketine girmez.
+- **Binalar:** köy 5 seviye (kulübe → iki katlı konak), kule 4 seviye (altıgen gözcü kulesi
+  → yan kuleli çatılı kale kulesi), demirhane (taş atölye, baca, örs).
+- **Askerler:** köylü (kasket, balta), mızrakçı (miğfer, mızrak), muhafız (kılıç, yuvarlak
+  kalkan), şövalye (zırh, sorguç, büyük kalkan), paladin (altın zırh). 6 karelik yürüyüş.
+- **Kalan:** telefonda ölçüm, İngilizce metin.
+
 ### Faz 6 — Mobil sürüm ve kapalı beta (MVP'nin sonu)
 **Amaç:** Gerçek oyuncularla gerçek telefonlarda doğrulamak.
 - **Sürüm:**
