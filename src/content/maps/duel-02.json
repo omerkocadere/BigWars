@@ -1,6 +1,7 @@
 {
   "name": "duel-02",
   "title": "Kule Geçidi",
+  "theme": "autumn",
   "width": 1280,
   "height": 720,
   "players": 2,

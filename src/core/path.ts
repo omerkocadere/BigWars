@@ -41,8 +41,10 @@ export interface Circle {
 }
 
 export interface PathOptions {
-  /** Bina yarıçapı: yol kaynağın ve hedefin kenarında başlar ve biter. */
+  /** Bina yarıçapı (dolanmalarda kullanılır). */
   readonly radius: number;
+  /** Yolun uçlarının bina merkezine uzaklığı (kapı); verilmezse yarıçap, yani kenar. */
+  readonly door?: number;
   /** Yolun başka bir binanın merkezine en az bu kadar uzak geçmesi gerekir. */
   readonly clearance: number;
   /**
@@ -117,18 +119,19 @@ export function buildRoute(from: Circle, to: Circle, obstacles: readonly Circle[
   const rs = o.splitClearance * ARC_RADIUS;
   const offDist = Math.sqrt(sq(hit.px - hit.c.x) + sq(hit.py - hit.c.y));
   const others = obstacles.filter((c) => c !== hit.c);
-  const split = (flip: boolean) => {
+  // `r`: yayın yarıçapı; yarım sıra için dar (rs), bütün sıra için geniş.
+  const split = (flip: boolean, r = rs) => {
     const pts = [from.x, from.y];
     const a = s ?? from;
     const b = m ?? to;
     if (s) pts.push(...detour(from.x, from.y, s.x, s.y, obstacles, o, 0, false), s.x, s.y);
-    if (flip || offDist < rs) {
+    if (flip || offDist < r) {
       const n = awayFrom(hit.c, hit.px, hit.py, a.x, a.y, b.x, b.y, o, flip);
-      const t1 = tangent(a.x, a.y, hit.c, rs, n.x, n.y);
-      const t2 = tangent(b.x, b.y, hit.c, rs, n.x, n.y);
+      const t1 = tangent(a.x, a.y, hit.c, r, n.x, n.y);
+      const t2 = tangent(b.x, b.y, hit.c, r, n.x, n.y);
       pts.push(
         ...detour(a.x, a.y, t1.x, t1.y, others, o, 1, false),
-        ...arc(hit.c, rs, t1, t2, n.x, n.y, b.x - a.x, b.y - a.y),
+        ...arc(hit.c, r, t1, t2, n.x, n.y, b.x - a.x, b.y - a.y),
         ...detour(t2.x, t2.y, b.x, b.y, others, o, 1, false),
       );
     } else {
@@ -149,6 +152,13 @@ export function buildRoute(from: Circle, to: Circle, obstacles: readonly Circle[
     return single(inside(other, o) ? other : plain); // kısa yan haritadan taşıyorsa öbür yandan
   }
   if (alt.length > main.length * MAX_ALT_RATIO) return single(plain);
+  // Sıra yalnızca bölünmek yolu kısaltıyorsa bölünür: uzun yandan dar yayla dolanan yarım sıra,
+  // bütün sıra kısa yandan geniş yayla dolansaydı yürüyeceğinden uzun yürümemeli. Bina yolun
+  // ortasına yakınsa böyledir; kıyıdaysa herkes kısa yandan gider. Bütün sıranın yolu bölünen
+  // yollar gibi kurulur: düz yol uzun güzergâhta dolanma derinliğine takılıp bir binanın içinden
+  // geçebiliyor.
+  const whole = split(false, o.clearance * ARC_RADIUS);
+  if (alt.length > whole.length + CENTERED) return single(keepsAway(whole, others, narrow) && inside(whole, o) ? whole : plain);
   // Bina düz yolun tam ortasındaysa yarı yarıya; yola ne kadar kıyıdan değiyorsa o kadar
   // çok asker kısa yandan gider.
   const off = Math.sqrt(sq(hit.px - hit.c.x) + sq(hit.py - hit.c.y)) / o.clearance;
@@ -177,11 +187,12 @@ export function buildPath(from: Circle, to: Circle, obstacles: readonly Circle[]
   return buildRoute(from, to, obstacles, o).paths[0];
 }
 
-/** Köşelerden yolu kurar: uçları binaların kenarına çeker, köşeleri kavisler, uzunlukları ölçer. */
+/** Köşelerden yolu kurar: uçları binaların kapısına çeker, köşeleri kavisler, uzunlukları ölçer. */
 function finish(corners: number[], o: PathOptions): Path {
   const n = corners.length;
-  trimEnd(corners, 0, 2, o.radius);
-  trimEnd(corners, n - 2, n - 4, o.radius);
+  const door = o.door ?? o.radius;
+  trimEnd(corners, 0, 2, door);
+  trimEnd(corners, n - 2, n - 4, door);
   // Art arda iki dolanma uç uca değince aynı köşe, kayan nokta payıyla iki kez çıkar. Kavislemeden
   // önce birleştir: yoksa köşenin kavislenmesi bu paya kalır ve simetrik yollar ayrışır.
   const merged = [corners[0], corners[1]];

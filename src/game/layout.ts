@@ -10,8 +10,10 @@ export const DEPTH = {
   ground: 0,
   ranges: 1,
   lines: 2,
-  bodies: 3,
-  units: 4,
+  // Askerler binaların arkasında: kapıya (binanın ortasına) yürüyen sıra binanın çiziminin
+  // arkasında kaybolur, yani içeri girer; çıkan sıra binanın arkasından belirir.
+  units: 3,
+  bodies: 4,
   labels: 5,
   fx: 6,
   hud: 10,

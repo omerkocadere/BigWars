@@ -1,0 +1,154 @@
+{
+  "name": "duel-05",
+  "title": "Yayla",
+  "theme": "meadow",
+  "width": 1280,
+  "height": 720,
+  "players": 2,
+  "buildings": [
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 1,
+      "units": 40,
+      "x": 130,
+      "y": 170
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 2,
+      "units": 40,
+      "x": 1150,
+      "y": 170
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 150,
+      "y": 400
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 1130,
+      "y": 400
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 300,
+      "y": 290
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 980,
+      "y": 290
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 330,
+      "y": 520
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 950,
+      "y": 520
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 160,
+      "y": 590
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 1120,
+      "y": 590
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 450,
+      "y": 160
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 830,
+      "y": 160
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 470,
+      "y": 390
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 810,
+      "y": 390
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 560,
+      "y": 560
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 720,
+      "y": 560
+    },
+    {
+      "type": "village",
+      "level": 3,
+      "owner": 0,
+      "units": 30,
+      "x": 640,
+      "y": 260
+    },
+    {
+      "type": "tower",
+      "level": 2,
+      "owner": 0,
+      "units": 25,
+      "x": 640,
+      "y": 440
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "name": "trio-02",
+  "title": "Donmuş Göller",
+  "theme": "winter",
+  "width": 1280,
+  "height": 720,
+  "players": 3,
+  "center": {
+    "x": 640,
+    "y": 400
+  },
+  "buildings": [
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 1,
+      "units": 40,
+      "x": 406.173141,
+      "y": 535
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 2,
+      "units": 40,
+      "x": 640,
+      "y": 130
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 3,
+      "units": 40,
+      "x": 873.826859,
+      "y": 535
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 495,
+      "y": 651.147367
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 350,
+      "y": 400
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 514.426316,
+      "y": 472.5
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 440.814157,
+      "y": 285
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 495,
+      "y": 148.852633
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 785,
+      "y": 148.852633
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 640,
+      "y": 255
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 839.185843,
+      "y": 285
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 930,
+      "y": 400
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 785,
+      "y": 651.147367
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 765.573684,
+      "y": 472.5
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 640,
+      "y": 630
+    },
+    {
+      "type": "village",
+      "level": 3,
+      "owner": 0,
+      "units": 30,
+      "x": 640,
+      "y": 400
+    }
+  ]
+}

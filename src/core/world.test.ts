@@ -169,16 +169,25 @@ describe('gönderme (K5)', () => {
     expect(w.buildings[1].units).toBe(40); // takviye: hepsi vardı
   });
 
-  it('bina kıyıdaysa sıranın çoğu kısa yandan gidiyor', () => {
-    const w = world([b('tower', 1, 1, 8, 100, 360), b('tower', 1, 1, 0, 700, 360), b('village', 1, 0, 10, 400, 390), P2_CORNER]);
+  it('bina ortaya yakınsa sıranın çoğu kısa yandan gidiyor', () => {
+    const w = world([b('tower', 1, 1, 8, 100, 360), b('tower', 1, 1, 0, 700, 360), b('village', 1, 0, 10, 400, 372), P2_CORNER]);
     const route = w.route(0, 1);
-    expect(route.share).toBeCloseTo(0.75, 6);
+    expect(route.share).toBeCloseTo(0.6, 6);
     w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
     w.step();
+    // Birikim 0,5 + 8 × 0,6 = 5,3: beşi kısa yandan, üçü uzun yandan.
     expect(w.rows.map((r) => [route.paths.indexOf(r.path), r.size])).toEqual([
-      [0, 6],
-      [1, 2],
+      [0, 5],
+      [1, 3],
     ]);
+  });
+
+  it('bina yolun kıyısındaysa sıra bölünmüyor, hepsi kısa yandan gidiyor', () => {
+    const w = world([b('tower', 1, 1, 8, 100, 360), b('tower', 1, 1, 0, 700, 360), b('village', 1, 0, 10, 400, 390), P2_CORNER]);
+    expect(w.route(0, 1).paths).toHaveLength(1);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    w.step();
+    expect(w.rows.map((r) => r.size)).toEqual([8]);
   });
 });
 
@@ -245,9 +254,11 @@ describe('savaş (K6)', () => {
   });
 
   it('1 sn içinde tekrar el değiştiren bina bir daha seviye düşmüyor (zincirleme)', () => {
-    // İki oyuncu eşit uzaklıktan aynı anda 3. seviye tarafsız köye saldırıyor.
+    // İki oyuncu eşit uzaklıktan aynı anda 3. seviye tarafsız köye saldırıyor. Uzaklık, el
+    // değiştirmelerin hep 1 sn içinde art arda geldiği bir değer (bazı uzaklıklarda eşitlik bozucu
+    // iki el değiştirme arasına 1 sn'den uzun boşluk düşürür; o zaman seviye kuralca yine düşer).
     const w = world(
-      [b('tower', 1, 1, 40, 340, 360), b('village', 3, 0, 1, 640, 360), b('tower', 1, 2, 40, 940, 360)],
+      [b('tower', 1, 1, 40, 320, 360), b('village', 3, 0, 1, 640, 360), b('tower', 1, 2, 40, 960, 360)],
       true,
     );
     w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });

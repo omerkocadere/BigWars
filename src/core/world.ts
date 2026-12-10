@@ -605,6 +605,7 @@ export class World {
     const r = this.rules.radius;
     const route = buildRoute(this.buildings[from], this.buildings[to], obstacles, {
       radius: r,
+      door: this.rules.door,
       clearance: r + PATH_MARGIN,
       splitClearance: r + SPLIT_MARGIN,
       centerX: this.map.center?.x ?? this.map.width / 2,

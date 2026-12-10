@@ -1,6 +1,7 @@
 {
   "name": "quad-01",
   "title": "Dört Köşe",
+  "theme": "meadow",
   "width": 1280,
   "height": 720,
   "players": 4,

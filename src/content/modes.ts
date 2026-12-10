@@ -18,20 +18,20 @@ export interface GameMode {
   readonly teams: readonly number[];
 }
 
-const mode = (id: ModeId, label: string, description: string, maps: string[], teams: number[]): GameMode => ({
-  id,
-  label,
-  description,
-  map: MAPS[maps[0]],
-  maps: maps.map((name) => MAPS[name]),
-  teams,
-});
+/** Türün haritaları: adı `family-` ile başlayanlar, ad sırasıyla (ilki varsayılan). */
+const mode = (id: ModeId, label: string, description: string, family: string, teams: number[]): GameMode => {
+  const maps = Object.keys(MAPS)
+    .filter((name) => name.startsWith(`${family}-`))
+    .sort()
+    .map((name) => MAPS[name]);
+  return { id, label, description, map: maps[0], maps, teams };
+};
 
 export const MODES: Readonly<Record<ModeId, GameMode>> = {
-  duel: mode('duel', '1v1', 'İki oyuncu, bire bir', ['duel-01', 'duel-02'], [1, 2]),
-  ffa3: mode('ffa3', '3 kişi', 'Üç oyuncu, herkes herkese karşı', ['trio-01'], [1, 2, 3]),
-  ffa4: mode('ffa4', '4 kişi', 'Dört oyuncu, herkes herkese karşı', ['quad-01', 'quad-02'], [1, 2, 3, 4]),
-  team2v2: mode('team2v2', '2v2', 'İki takım: sen ve müttefikin solda', ['quad-01', 'quad-02'], [1, 2, 1, 2]),
+  duel: mode('duel', '1v1', 'İki oyuncu, bire bir', 'duel', [1, 2]),
+  ffa3: mode('ffa3', '3 kişi', 'Üç oyuncu, herkes herkese karşı', 'trio', [1, 2, 3]),
+  ffa4: mode('ffa4', '4 kişi', 'Dört oyuncu, herkes herkese karşı', 'quad', [1, 2, 3, 4]),
+  team2v2: mode('team2v2', '2v2', 'İki takım: sen ve müttefikin solda', 'quad', [1, 2, 1, 2]),
 };
 
 /**

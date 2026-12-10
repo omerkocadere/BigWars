@@ -1,0 +1,142 @@
+{
+  "name": "trio-03",
+  "title": "Kızıl Tepe",
+  "theme": "steppe",
+  "width": 1280,
+  "height": 720,
+  "players": 3,
+  "center": {
+    "x": 640,
+    "y": 400
+  },
+  "buildings": [
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 1,
+      "units": 40,
+      "x": 406.173141,
+      "y": 535
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 2,
+      "units": 40,
+      "x": 640,
+      "y": 130
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 3,
+      "units": 40,
+      "x": 873.826859,
+      "y": 535
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 508.547962,
+      "y": 647.225326
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 360.170568,
+      "y": 390.228141
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 514.426316,
+      "y": 472.5
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 453.804538,
+      "y": 292.5
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 491.622606,
+      "y": 162.546533
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 788.377394,
+      "y": 162.546533
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 640,
+      "y": 255
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 826.195462,
+      "y": 292.5
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 919.829432,
+      "y": 390.228141
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 771.452038,
+      "y": 647.225326
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 765.573684,
+      "y": 472.5
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 640,
+      "y": 615
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 640,
+      "y": 400
+    }
+  ]
+}

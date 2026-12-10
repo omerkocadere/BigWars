@@ -33,6 +33,8 @@ export interface MapData {
    * yana dolanır (K5.5). Üç oyunculu haritada üçgenin merkezidir.
    */
   center?: { x: number; y: number };
+  /** Zemin teması (yalnızca görünüş; kurallara etkisi yok): meadow, autumn, winter, steppe. */
+  theme?: string;
   buildings: MapBuilding[];
 }
 

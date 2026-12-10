@@ -7,6 +7,7 @@ export interface Balance {
   unit: { speed: number; rowSize: number; rowSpacing: number };
   building: {
     radius: number;
+    door: number;
     levelDropGraceSeconds: number;
     conversion: { cost: number; seconds: number };
   };
@@ -62,6 +63,8 @@ export interface Rules {
   readonly rowSize: number;
   readonly rowSpacing: number;
   readonly radius: number;
+  /** Kapı: yol binanın merkezine bu kadar yakında başlar ve biter (askerler binanın ortasından çıkıp girer). */
+  readonly door: number;
   readonly levelDropGraceTicks: number;
   readonly conversionCost: number;
   readonly conversionTicks: number;
@@ -123,6 +126,7 @@ export function compileRules(b: Balance = DEFAULT_BALANCE): Rules {
     rowSize: b.unit.rowSize,
     rowSpacing: b.unit.rowSpacing,
     radius: b.building.radius,
+    door: b.building.door,
     levelDropGraceTicks: ticks(b.building.levelDropGraceSeconds),
     conversionCost: b.building.conversion.cost,
     conversionTicks: ticks(b.building.conversion.seconds),

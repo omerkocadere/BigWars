@@ -89,20 +89,23 @@ describe('iki yanlı yol (K5.5)', () => {
     }
   });
 
-  it('bina kıyıdaysa askerlerin çoğu kısa yandan gider', () => {
-    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 330 }], OPTS);
+  it('bina ortaya yakınsa yine bölünür, askerlerin çoğu kısa yandan gider', () => {
+    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 312 }], OPTS);
     expect(r.paths).toHaveLength(2);
-    expect(r.share).toBeCloseTo(0.75, 6);
+    expect(r.share).toBeCloseTo(0.6, 6);
     expect(r.paths[0].points[r.paths[0].points.length / 2 | 1]).toBeLessThan(300); // kısa yan: yukarı
     expect(r.paths[1].length).toBeGreaterThan(r.paths[0].length);
   });
 
-  it('kısa yan binadan zaten uzaksa o parça düz gider', () => {
-    // Bina düz yoldan 45 uzakta: yarım sıra için yeterli (37 × 1,08 < 45), bütün sıra için değil (60).
-    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [{ x: 400, y: 345 }], OPTS);
-    expect(r.paths).toHaveLength(2);
-    expect(r.paths[0].points.length).toBe(4 + 4); // uçlar + ayrılma ve birleşme noktaları
-    expect(r.paths[0].points.filter((_, i) => i % 2 === 1).every((y) => y === 300)).toBe(true);
+  it.each([20, 30, 45])('bina yoldan %i uzaktaysa sıra bölünmez: herkes kısa yandan, geniş yayla', (off) => {
+    // Bölünseydi uzun yandaki yarım sıra, bütün sıranın kısa yandan yürüyeceğinden uzun yürürdü.
+    const obstacle = { x: 400, y: 300 + off };
+    const r = buildRoute({ x: 100, y: 300 }, { x: 700, y: 300 }, [obstacle], OPTS);
+    expect(r.paths).toHaveLength(1);
+    expect(r.share).toBe(1);
+    const p = r.paths[0];
+    expect(p.points[p.points.length / 2 | 1]).toBeLessThan(300); // kısa yan: yukarı
+    expect(clearanceOf(p, obstacle.x, obstacle.y)).toBeGreaterThanOrEqual(OPTS.clearance - 1e-6);
   });
 
   it('bir yan haritadan taşıyorsa yalnızca öbür yan kalır', () => {

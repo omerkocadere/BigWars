@@ -2,6 +2,7 @@ import type * as Phaser from 'phaser';
 import { BUILDING_TYPES, type BuildingType } from '../core/types.ts';
 import { ART_LEVELS, DRAW_BOX, drawBuilding, type Layer } from '../render/buildings.ts';
 import { drawWarrior, TIER_COUNT, WARRIOR } from '../render/medieval.ts';
+import { RENDER_SCALE } from './layout.ts';
 import { toCss, UNIT_COLORS } from './palette.ts';
 import { drawDigits, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont } from '../render/sprites.ts';
 import { drawArrow, drawBead, drawPanel, drawPanelRing, drawPill, drawRoundButton, drawSpark, drawStar, drawSun, PANEL, PILL, ROUND } from '../render/ui-art.ts';
@@ -38,6 +39,12 @@ const FONT_CHARS = '0123456789:%';
 /** Şekiller 2 kat çözünürlükte çizilir; ekranda `ART_SCALE` ile küçültülür (net görünsün). */
 export const HD = 2;
 export const ART_SCALE = 1 / HD;
+/**
+ * Askerler tam ekran çözünürlüğünde çizilir: bir doku pikseli bir ekran pikseline düşer ve
+ * WorldView yerlerini tam piksele yuvarlar. Küçültülen doku yürürken titreşip bulanıklaşıyordu.
+ */
+export const UNIT_HD = RENDER_SCALE;
+export const UNIT_SCALE = 1 / UNIT_HD;
 /** Rakam yazı tipinin doğal boyu (dünya birimi); BitmapText'e bunun katları verilir. */
 export const DIGIT_SIZE = GLYPH_H;
 
@@ -170,10 +177,10 @@ export function buildAtlas(scene: Phaser.Scene): void {
     tex.add(buildingFrame(piece.type, 'paint', piece.level), 0, p.x + piece.w + 2, p.y, piece.w, piece.h);
   }
 
-  // Askerler: her oyuncu rengi için ayrı kareler, 2 kat çözünürlük; Blitter ölçeklemez, bu
-  // yüzden WorldView onu yarım ölçekli bir kabın içine koyar.
-  const uw = WARRIOR.w * HD;
-  const uh = WARRIOR.h * HD;
+  // Askerler: her oyuncu rengi için ayrı kareler, ekran çözünürlüğünde (UNIT_HD); Blitter
+  // ölçeklemez, bu yüzden WorldView onu UNIT_SCALE ölçekli bir kabın içine koyar.
+  const uw = WARRIOR.w * UNIT_HD;
+  const uh = WARRIOR.h * UNIT_HD;
   for (const color of UNIT_COLORS) {
     const team = { main: toCss(color), shade: toCss(darken(color, 0.7)) };
     unitFrames(color).forEach((frames, tier) =>
@@ -181,7 +188,7 @@ export function buildAtlas(scene: Phaser.Scene): void {
         const p = pack.place(uw, uh);
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.scale(HD, HD);
+        ctx.scale(UNIT_HD, UNIT_HD);
         drawWarrior(ctx, tier, f, team);
         ctx.restore();
         tex.add(name, 0, p.x, p.y, uw, uh);

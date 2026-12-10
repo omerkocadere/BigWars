@@ -1,6 +1,7 @@
 {
   "name": "trio-01",
   "title": "Üç Yol",
+  "theme": "meadow",
   "width": 1280,
   "height": 720,
   "players": 3,

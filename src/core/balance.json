@@ -8,6 +8,7 @@
   },
   "building": {
     "radius": 25,
+    "door": 6,
     "levelDropGraceSeconds": 1,
     "conversion": { "cost": 30, "seconds": 5 }
   },

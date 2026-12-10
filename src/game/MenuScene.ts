@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import type { PresetName } from '../ai/SimpleBot.ts';
 import { isModeId, MODE_IDS, MODES, type ModeId } from '../content/modes.ts';
 import type { BuildingType } from '../core/types.ts';
-import { ART_SCALE, ATLAS, buildAtlas, unitFrames } from './art.ts';
+import { ATLAS, buildAtlas, UNIT_SCALE, unitFrames } from './art.ts';
 import type { GameConfig } from './config.ts';
 import { addBuildingArt, addGround } from './ground.ts';
 import { showGuide } from './Guide.ts';
@@ -143,7 +143,7 @@ export class MenuScene extends Phaser.Scene {
       for (const image of addBuildingArt(this, type, x, y, tint)) image.setDepth(DEPTH.bodies);
     }
     // Soldan mavi muhafızlar, sağdan turuncu şövalyeler yürür (menüde biraz büyük).
-    const big = ART_SCALE * 1.5;
+    const big = UNIT_SCALE * 1.5;
     for (let k = 0; k < 6; k++) {
       this.add
         .image(192 + k * 12, 446 + k * 21, ATLAS, unitFrames(COLOR.you)[2][k % 4])

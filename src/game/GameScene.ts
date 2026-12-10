@@ -113,7 +113,7 @@ export class GameScene extends Phaser.Scene {
     this.ended = false;
     this.eliminatedShown = false;
     const colors = new PlayerColors(this.world, this.you);
-    addGround(this, this.world.map.name, this.world.buildings, roadsOf(this.world));
+    addGround(this, this.world.map.name, this.world.buildings, roadsOf(this.world), this.world.map.theme);
     this.view = new WorldView(this, this.world, colors);
     this.hud = new Hud(this, this.world, this.you, colors, {
       online: online !== null,
