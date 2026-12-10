@@ -1,6 +1,8 @@
 /**
- * Ses efektleri ve arka plan müziği. Hepsi çalışma anında Web Audio ile üretilir:
- * ses dosyası, indirme ya da paket yok.
+ * Ses efektleri ve arka plan müziği, Web Audio ile.
+ * - Efektlerin çoğu kayıt: public/sfx (Kenney, CC0). Kayıt yüklenemezse (eski tarayıcı, OGG
+ *   çözülemezse) aynı efektin burada üretilen sentez sürümü çalar.
+ * - Müzik ve ok sesi çalışma anında üretilir (dosya yok).
  *
  * Kullanım:
  * - İlk dokunuşta (pointerdown) `sound.unlock()`: tarayıcı sesi ancak kullanıcı hareketiyle açar.
@@ -19,6 +21,7 @@ export type SfxName =
   | 'capture' // sen bina aldın: parlak, sevindirici çan
   | 'lost' // bina kaybettin: pes bir gümleme ve iki minör nota
   | 'enemyCapture' // başkası bina aldı: belli belirsiz, 'capture'dan kısık
+  | 'upgradeStart' // yükseltme başladı: balta/çekiç vuruşu
   | 'upgrade' // yükseltme/dönüşüm bitti: yükselen parıltılı arpej
   | 'tier' // askerlerin gelişti (demirhane): kısa kahramanca boru (~1 sn)
   | 'win' // maç kazanıldı: zafer borusu (~2 sn)
@@ -283,6 +286,15 @@ interface SfxDef {
 }
 
 const SFX: Record<SfxName, SfxDef> = {
+  upgradeStart: {
+    gap: 80,
+    gain: 0.4,
+    build(o) {
+      const k = jitter(0.03);
+      o.tone({ type: 'sine', freq: 300 * k, to: 210 * k, glide: 0.04, attack: 0.001, decay: 0.12, level: 0.9 });
+      o.noise({ filter: 'bandpass', freq: 1800, q: 1.2, attack: 0.001, decay: 0.03, level: 0.5 });
+    },
+  },
   tap: {
     gap: 40,
     gain: 0.32,
@@ -453,6 +465,50 @@ const SFX: Record<SfxName, SfxDef> = {
   },
 };
 
+/**
+ * Kayıtlı efektler (public/sfx). Birden çok dosya varsa rastgele biri çalar; `rate` çalma hızına
+ * küçük oynama katar (aynı ses hep aynı çıkmasın), `pitch` sabit perde çarpanı.
+ */
+interface SampleDef {
+  readonly files: readonly string[];
+  readonly gain: number;
+  readonly rate?: number;
+  readonly pitch?: number;
+}
+
+const SAMPLES: Partial<Record<SfxName, SampleDef>> = {
+  tap: { files: ['click1', 'click2', 'click3'], gain: 0.55, rate: 0.04 },
+  select: { files: ['wood1', 'wood2', 'wood3'], gain: 0.7, rate: 0.05 },
+  send: { files: ['cloth1', 'cloth2', 'cloth3'], gain: 1, rate: 0.08 },
+  hit: { files: ['hit1', 'hit2', 'hit3'], gain: 0.28, rate: 0.12 },
+  capture: { files: ['bell1', 'bell2'], gain: 0.55, rate: 0.03 },
+  lost: { files: ['lost'], gain: 0.6 },
+  enemyCapture: { files: ['bell1', 'bell2'], gain: 0.18, pitch: 0.8, rate: 0.03 },
+  upgradeStart: { files: ['chop', 'hammer1', 'hammer2', 'hammer3'], gain: 0.45, rate: 0.05 },
+  upgrade: { files: ['upgrade'], gain: 0.55 },
+  tier: { files: ['tier'], gain: 0.7 },
+  win: { files: ['win'], gain: 0.85 },
+  lose: { files: ['lose'], gain: 0.8 },
+  error: { files: ['error'], gain: 0.5 },
+};
+
+/** Kayıtları indirip çözer; çözülemeyen dosya atlanır (o efekt sentezle çalar). */
+async function loadSamples(ctx: AudioContext, into: Map<string, AudioBuffer>): Promise<void> {
+  const files = new Set(Object.values(SAMPLES).flatMap((d) => d.files));
+  const base = `${import.meta.env.BASE_URL}sfx/`;
+  await Promise.all(
+    [...files].map(async (name) => {
+      try {
+        const res = await fetch(`${base}${name}.ogg`);
+        if (!res.ok) return;
+        into.set(name, await ctx.decodeAudioData(await res.arrayBuffer()));
+      } catch {
+        // Bu dosya yok ya da çözülemedi: sentez yedeği çalar.
+      }
+    }),
+  );
+}
+
 /** Bir efekt çalımı: kaynaklarının hepsi bitince çıkışını söker ve ses sayacını bırakır. */
 class Voice implements Sink {
   private readonly ctx: AudioContext;
@@ -478,6 +534,21 @@ class Voice implements Sink {
 
   noise(s: NoiseSpec): void {
     playNoise(this.ctx, this.noiseBuf, this.out, this.t0 + (s.at ?? 0), s, this.ended);
+    this.live++;
+  }
+
+  /** Kayıt çalar; `rate` çalma hızı (perde ile birlikte). */
+  sample(buffer: AudioBuffer, rate: number, level: number): void {
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = makeGain(this.ctx, level, this.out);
+    src.connect(g);
+    src.onended = () => {
+      g.disconnect();
+      this.ended();
+    };
+    src.start(this.t0);
     this.live++;
   }
 
@@ -810,6 +881,8 @@ class SoundEngine {
   private voices = 0;
   private resumeAt = 0;
   private readonly lastAt = new Map<SfxName, number>();
+  /** Çözülmüş kayıtlar (dosya adıyla). */
+  private readonly buffers = new Map<string, AudioBuffer>();
   /** İstenen müzik (kapalıyken de hatırlanır). */
   private musicKind: MusicKind | null = null;
   private player: MusicPlayer | null = null;
@@ -837,10 +910,18 @@ class SoundEngine {
     const last = this.lastAt.get(name);
     if (last !== undefined && now - last < def.gap) return;
     this.lastAt.set(name, now);
-    const v = new Voice(g.ctx, g.sfx, g.noise, def.gain * vol, this.release);
+    const sample = SAMPLES[name];
+    const loaded = sample ? sample.files.filter((f) => this.buffers.has(f)) : [];
+    const v = new Voice(g.ctx, g.sfx, g.noise, loaded.length > 0 ? vol : def.gain * vol, this.release);
     this.voices++;
     try {
-      def.build(v);
+      if (sample && loaded.length > 0) {
+        const file = loaded[Math.floor(Math.random() * loaded.length)];
+        const rate = (sample.pitch ?? 1) * jitter(sample.rate ?? 0);
+        v.sample(this.buffers.get(file)!, rate, sample.gain);
+      } else {
+        def.build(v);
+      }
     } finally {
       v.seal();
     }
@@ -912,6 +993,7 @@ class SoundEngine {
         music: makeGain(ctx, MUSIC_LEVEL, master),
         noise: makeNoise(ctx),
       };
+      void loadSamples(ctx, this.buffers);
       return true;
     } catch {
       this.unsupported = true;

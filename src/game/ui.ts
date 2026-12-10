@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { PANEL, ROUND } from '../render/ui-art.ts';
 import { ART_SCALE, ATLAS, HD } from './art.ts';
 import { DEPTH, VIEW } from './layout.ts';
+import { sound } from './sound.ts';
 import { COLOR, CSS } from './palette.ts';
 
 export function textStyle(size: number, color: string = CSS.text): Phaser.Types.GameObjects.Text.TextStyle {
@@ -21,6 +22,7 @@ type Scalable = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Tr
 
 /** Dokunulunca kısa bir basılma: biraz küçülüp asıl ölçeğine (`base`) döner. */
 function press(scene: Phaser.Scene, parts: ReadonlyArray<readonly [Scalable, number]>): void {
+  sound.play('tap');
   for (const [obj, base] of parts) {
     scene.tweens.killTweensOf(obj);
     obj.setScale(base);
@@ -122,6 +124,11 @@ export class PanelButton {
         ]);
         onPress();
       });
+  }
+
+  setLabel(label: string): this {
+    this.text.setText(label);
+    return this;
   }
 
   /** Seçili düğmenin çerçevesi sarı. */

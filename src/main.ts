@@ -2,6 +2,7 @@ import './style.css';
 import * as Phaser from 'phaser';
 import { BenchScene } from './bench/BenchScene.ts';
 import { buildSuite } from './bench/params.ts';
+import { initAudio } from './game/audio.ts';
 import { readGameConfig } from './game/config.ts';
 import { GameScene } from './game/GameScene.ts';
 import { MenuScene } from './game/MenuScene.ts';
@@ -22,6 +23,8 @@ const scene = new URLSearchParams(search).has('bench')
       ? [online, menu, game]
       : [menu, game, online];
 
+initAudio();
+
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'app',
@@ -35,6 +38,8 @@ new Phaser.Game({
   render: {
     powerPreference: 'high-performance',
   },
+  // Ses Phaser'dan değil, kendi Web Audio motorumuzdan (game/sound.ts): ikinci bir bağlam açılmasın.
+  audio: { noAudio: true },
   // İki parmak (tut + hedefe dokun) ve aynı anda yüzde düğmesi için en az üç dokunuş.
   input: {
     activePointers: 3,

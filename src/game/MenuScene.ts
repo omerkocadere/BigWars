@@ -9,6 +9,8 @@ import { showGuide } from './Guide.ts';
 import { DEPTH, fitView, VIEW } from './layout.ts';
 import { COLOR, CSS } from './palette.ts';
 import { loadSetting, saveSetting } from './settings.ts';
+import { audioLabel, toggleAudio } from './audio.ts';
+import { sound } from './sound.ts';
 import { Backing, PanelButton, textStyle } from './ui.ts';
 
 /** Maç sahnesine giden veri. */
@@ -89,6 +91,14 @@ export class MenuScene extends Phaser.Scene {
     this.pickBot(this.bot);
 
     new PanelButton(this, cx - 180, 618, 330, 56, 'Çevrimiçi', COLOR.panel, DEPTH.hud, () => this.scene.start('online'));
+    // Sağ üstte efekt ve müzik düğmeleri; seçim cihazda kalır.
+    for (const [i, key] of (['sfx', 'music'] as const).entries()) {
+      const b: PanelButton = new PanelButton(this, VIEW.w - 110, 40 + i * 58, 190, 46, audioLabel(key), COLOR.panel, DEPTH.hud, () => {
+        toggleAudio(key);
+        b.setLabel(audioLabel(key));
+      });
+    }
+    sound.startMusic('menu');
     new PanelButton(this, cx + 180, 618, 330, 56, 'Nasıl oynanır', COLOR.panel, DEPTH.hud, () =>
       showGuide(this, 'Tamam', () => {}),
     );

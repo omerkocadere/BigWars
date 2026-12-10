@@ -16,6 +16,8 @@ import { Hud, upgradeBlocker } from './Hud.ts';
 import { CSS, PlayerColors } from './palette.ts';
 import { DEPTH, fitView, VIEW } from './layout.ts';
 import type { MatchStart } from './MenuScene.ts';
+import { playWorldSounds } from './audio.ts';
+import { sound } from './sound.ts';
 import type { OnlineStart } from './OnlineScene.ts';
 import { STRESS_DRIVE_EVERY, StressTest } from './StressTest.ts';
 import { textStyle } from './ui.ts';
@@ -124,6 +126,8 @@ export class GameScene extends Phaser.Scene {
       mainMenu: () => (online ? this.leaveOnline('menu') : this.scene.start('menu')),
     });
     if (!stress && this.world.map.title) this.hud.banner(this.world.map.title);
+    if (stress) sound.stopMusic();
+    else sound.startMusic('battle');
     this.controls = new Controls(this, this.world, this.you, {
       send: (from, to) => {
         const own = from.filter((id) => this.world.buildings[id].owner === this.you);
@@ -131,14 +135,20 @@ export class GameScene extends Phaser.Scene {
         this.hud.closeMenu();
       },
       // Aynı binaya yine dokunmak menüyü kapatır; başka binaya dokunmak onun menüsünü açar.
-      tapOwn: (id) => (this.hud.menuTarget === id ? this.hud.closeMenu() : this.hud.openMenu(id)),
+      tapOwn: (id) => {
+        sound.play('select');
+        if (this.hud.menuTarget === id) this.hud.closeMenu();
+        else this.hud.openMenu(id);
+      },
       // Çift dokunuş yükseltir; olmuyorsa binanın üstünde sebebi yazar.
       doubleTapOwn: (id) => {
         this.hud.closeMenu();
         const b = this.world.buildings[id];
         const why = upgradeBlocker(this.world, this.you, b);
-        if (why) this.hud.flash(b.x, b.y - 44, why, CSS.dim);
-        else this.issue({ kind: 'upgrade', player: this.you, building: id });
+        if (why) {
+          sound.play('error');
+          this.hud.flash(b.x, b.y - 44, why, CSS.dim);
+        } else this.issue({ kind: 'upgrade', player: this.you, building: id });
       },
       inspect: (id) => this.hud.showInfo(id),
       tapEmpty: () => {
@@ -189,6 +199,7 @@ export class GameScene extends Phaser.Scene {
         }
         w.step();
         this.view.handleEvents(w.events, time);
+        if (!this.stress) playWorldSounds(w.events, w, this.you);
         this.acc -= TICK_MS;
       }
     }
@@ -205,17 +216,26 @@ export class GameScene extends Phaser.Scene {
         this.overSent = true;
         this.net?.send({ t: 'over' });
       }
-      this.hud.showGameOver(w.winnerTeam === null ? 'draw' : w.hasWon(this.you) ? 'won' : 'lost');
+      const result = w.winnerTeam === null ? 'draw' : w.hasWon(this.you) ? 'won' : 'lost';
+      sound.stopMusic();
+      sound.play(result === 'lost' ? 'lose' : 'win');
+      this.hud.showGameOver(result);
     } else if (!w.over && !w.players[this.you].alive && !this.eliminatedShown) {
       this.eliminatedShown = true;
       this.controls.cancel();
+      sound.play('lose');
       this.hud.showEliminated();
     }
   }
 
   private issue(cmd: Command): void {
     if (this.driver) this.net?.send({ t: 'cmd', cmd }); // sunucunun turuyla herkeste aynı adımda uygulanır
-    else this.world.command(cmd);
+    else if (!this.world.command(cmd).ok) {
+      sound.play('error');
+      return;
+    }
+    // Çevrimiçinde komut birkaç adım sonra uygulanır; ses hemen çalar (dokunuşa cevap).
+    sound.play(cmd.kind === 'send' ? 'send' : 'upgradeStart');
   }
 
   // ---------------------------------------------------------------- çevrimiçi
@@ -261,6 +281,7 @@ export class GameScene extends Phaser.Scene {
     while (this.acc >= TICK_MS && d.ready) {
       d.step();
       this.view.handleEvents(w.events, time);
+      playWorldSounds(w.events, w, this.you);
       this.acc -= TICK_MS;
       steps++;
     }

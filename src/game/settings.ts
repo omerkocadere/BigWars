@@ -1,5 +1,8 @@
-/** Cihazda kalan küçük ayarlar (seçilen rakip ve maç türü, kılavuz görüldü mü, sunucu adresi). Depolama yoksa sessizce geçer. */
-type SettingKey = 'bot' | 'mode' | 'guideSeen' | 'server';
+/**
+ * Cihazda kalan küçük ayarlar (seçilen rakip ve maç türü, kılavuz görüldü mü, sunucu adresi,
+ * efekt ve müzik açık mı). Depolama yoksa sessizce geçer.
+ */
+type SettingKey = 'bot' | 'mode' | 'guideSeen' | 'server' | 'sfx' | 'music';
 
 const PREFIX = 'bigwars.';
 
@@ -17,4 +20,9 @@ export function saveSetting(key: SettingKey, value: string): void {
   } catch {
     // Gizli sekme ya da kapalı depolama: ayar bu oturumla sınırlı kalır.
   }
+}
+
+/** Efekt ve müzik ayarı: varsayılan açık ("0" kapalı). */
+export function audioSetting(key: 'sfx' | 'music'): boolean {
+  return loadSetting(key) !== '0';
 }

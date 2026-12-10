@@ -10,6 +10,7 @@ import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin, DIGIT_FONT, DIGIT_SIZE
 import { DEPTH } from './layout.ts';
 import { COLOR, type PlayerColors } from './palette.ts';
 import { SpritePool } from './SpritePool.ts';
+import { sound } from './sound.ts';
 
 /** Ekranın oyuncu girdisinden okuduğu seçim durumu. */
 export interface SelectionState {
@@ -449,6 +450,7 @@ export class WorldView {
         if (left > 0) this.doomed.set(s.row.id, left);
         else this.doomed.delete(s.row.id);
         this.hits.push({ x: s.x2, y: s.y2, t: now });
+        sound.play('hit', 0.7);
         return false;
       }
       const ex = s.x2;

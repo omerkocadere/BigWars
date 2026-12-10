@@ -7,6 +7,7 @@ import { addGround } from './ground.ts';
 import { DEPTH, fitView, VIEW } from './layout.ts';
 import { COLOR, CSS } from './palette.ts';
 import { loadSetting, saveSetting } from './settings.ts';
+import { sound } from './sound.ts';
 import { Backing, PanelButton, textStyle } from './ui.ts';
 
 /** Maç sahnesine giden çevrimiçi başlangıç. */
@@ -37,6 +38,7 @@ export class OnlineScene extends Phaser.Scene {
     fitView(this);
     // Ana menünün zemini binaların yerini boş bırakır; lobinin kendi zemini olsun.
     addGround(this, 'lobby', []);
+    sound.startMusic('menu');
     const saved = loadSetting('mode') ?? '';
     this.mode = isModeId(saved) ? saved : 'duel';
     this.add.text(VIEW.w / 2, 64, 'Çevrimiçi', textStyle(56, CSS.sunText)).setOrigin(0.5).setDepth(DEPTH.hud);

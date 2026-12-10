@@ -8,6 +8,8 @@ import { COLOR, CSS, type PlayerColors } from './palette.ts';
 import { showGuide } from './Guide.ts';
 import { DEPTH, VIEW } from './layout.ts';
 import { Backing, Overlay, RoundButton, textStyle } from './ui.ts';
+import { audioLabel, toggleAudio } from './audio.ts';
+import { sound } from './sound.ts';
 
 export interface HudHandlers {
   /** Çevrimiçi maç: duraklatma yok, "yeniden başla" lobiye döner. */
@@ -254,6 +256,7 @@ export class Hud {
     if (tier === this.shownTier) return;
     const up = tier > this.shownTier;
     this.shownTier = tier;
+    if (up) sound.play('tier');
     const note = this.tierNote;
     note.setText(up ? `Askerlerin gelişti: ${TIER_NAMES[tier]}` : `Askerlerin geriledi: ${TIER_NAMES[tier]}`);
     note.setColor(up ? CSS.sunText : CSS.dim).setAlpha(1).setScale(up ? 1.15 : 1);
@@ -366,6 +369,13 @@ export class Hud {
         act();
       }),
     );
+    // Efekt ve müzik: menü açık kalır, yalnız düğmenin yazısı değişir.
+    for (const [i, key] of (['sfx', 'music'] as const).entries()) {
+      const b = o.button(cx + (i === 0 ? -105 : 105), 650, 190, 50, audioLabel(key), COLOR.panel, () => {
+        toggleAudio(key);
+        b.setLabel(audioLabel(key));
+      });
+    }
   }
 
   /** Kapanmayan uyarı (bağlantı koptu, eşitleme bozuldu): ana menüye döner. */
