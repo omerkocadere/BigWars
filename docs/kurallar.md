@@ -109,9 +109,16 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   - a = saldıranın moral saldırı çarpanı × demirhane saldırı çarpanı.
   - d = binanın savunması × savunanın moral savunma çarpanı × demirhane savunma çarpanı.
   - Tarafsız binada d yalnızca binanın savunmasıdır.
-- **K6.3** Binadaki asker 0'ın altına düşerse bina ele geçer; içeride |asker| kadar asker kalır. [MW2]
+- **K6.3** Savunanların hepsini öldürmek için gereken saldıran = savunan × d / a. Sıra bundan büyükse bina ele geçer ve **artan saldıranlar** içeri girer: içeride kalan = sıra − savunan × d / a. Eşitse bina düşmez, içeride 0 kalır. [MW2 modeli; artanın saldıran cinsinden sayılması Biz]
+  - Eski hâli "içeride |savunan − öldürülen| kalır" idi. a ≠ d iken yanlış: saldırı ×2 ile boş binaya giren 8 asker 16 oluyordu. Düzeltildi (10 Ara 2026).
 - **K6.4** Ele geçen köy ve kule 1 seviye düşer (en az 1). Bina son 1 sn içinde zaten el değiştirdiyse düşmez (zincirleme). Demirhane düşmez. [MW2]
-- **K6.5** Bina ele geçmezse sıranın tamamı ölür. Ele geçerse ölen saldıran = sıra − içeride kalan (en az 0). Bu sayı moral puanı içindir. [Biz]
+- **K6.5** Bina ele geçmezse sıranın tamamı ölür. Ele geçerse ölen saldıran = savunan × d / a. Bu sayı moral puanı içindir. [Biz]
+- **K6.6 Örnekler** (her sıra ayrı hesaplanır; sayılar testlerde):
+  - Saldırı %200 (a = 2) olan 10 asker, savunma %100 (d = 1) olan 10 askerli köye: 10 savunanı öldürmek için 10 × 1 / 2 = 5 saldıran gerekir. 5'i ölür, köy alınır, içeride **5** kalır.
+  - Moral 0, demirhanesiz 40 asker, 30 askerli 2. seviye tarafsız köye (d = 1,1): gereken 30 × 1,1 = 33. İçeride **7** kalır, köy 1. seviyeye düşer.
+  - 20 asker, 20 askerli 2. seviye tarafsız köye: gereken 22. Alınamaz; içeride 20 − 20 / 1,1 = 1,8 kalır, ekranda **1** görünür.
+  - 20 asker, 20 askerli 1. seviye tarafsız köye: eşit, köy düşmez, içeride 0 kalır. Almak için 21 gerekir.
+  - Kule daha zor düşer: 15 askerli 1. seviye tarafsız kule (d = 1,4) için en az 22 asker gerekir.
 
 ## 7. Kule
 

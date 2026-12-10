@@ -12,33 +12,91 @@ export type Layer = 'art' | 'paint';
 
 /** Binalar aşağıdaki ölçülerin bu katı büyüklükte çizilir. */
 const K = 1.22;
-const scaled = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.x * K, y: b.y * K, w: b.w * K, h: b.h * K });
 
-/** Her binanın çizim kutusu (merkeze göre, dünya birimi): sol, üst, genişlik, yükseklik. Gölge dahil. */
-export const BUILDING_BOX: Record<BuildingArt, { x: number; y: number; w: number; h: number }> = {
-  village: scaled({ x: -34, y: -33, w: 81, h: 70 }),
-  tower: scaled({ x: -22, y: -57, w: 54, h: 92 }),
-  forge: scaled({ x: -33, y: -40, w: 80, h: 75 }),
-};
+/** Her türün kaç seviye çizimi var: köy 1–5, kule 1–4, demirhane tek. Bina geliştikçe büyür. */
+export const ART_LEVELS: Record<BuildingArt, number> = { village: 5, tower: 4, forge: 1 };
+
+/**
+ * Çizimin sığdığı geniş kutu (merkeze göre, dünya birimi): sol, üst, genişlik, yükseklik. Atlasa
+ * konurken boş kenarlar kırpılır.
+ */
+export const DRAW_BOX = { x: -50, y: -92, w: 104, h: 136 } as const;
 
 /** Köy biraz daha büyük çizilir (en çok görünen bina). */
 const HUT = 1.12;
-/** Sayı rozetinin yeri: ön duvarın ortası, tabanın hizası (rozet duvarın altına taşar). */
-export const LABEL_X: Record<BuildingArt, number> = { village: -3 * HUT * K, tower: 0, forge: -7 * K };
-export const LABEL_Y: Record<BuildingArt, number> = { village: 16 * HUT * K, tower: 20.5 * K, forge: 17 * K };
-/** Seviye noktalarının dikey yeri: köyde mahyanın üstü, kulede mazgalların üstü. */
-export const PIP_Y: Record<BuildingArt, number> = { village: -31 * K, tower: -12.5 * K, forge: 0 };
-/** Demirhane bacasının ağzı (duman buradan çıkar). */
-export const CHIMNEY = { x: -14.5 * K, y: -36 * K } as const;
 
+/** Köyün seviye çizimleri: büyüklük, ikinci kat, yan sundurma, taş temel, fıçı, baca, alt kat taş, flama. */
+interface HouseSpec {
+  readonly s: number;
+  readonly storey: number;
+  readonly annex: boolean;
+  readonly stone: boolean;
+  readonly barrel: boolean;
+  readonly chimney: boolean;
+  readonly keep: boolean;
+}
+const HOUSES: readonly HouseSpec[] = [
+  { s: 0.86, storey: 0, annex: false, stone: false, barrel: false, chimney: false, keep: false },
+  { s: 1, storey: 0, annex: false, stone: true, barrel: true, chimney: false, keep: false },
+  { s: 1, storey: 0, annex: true, stone: true, barrel: true, chimney: false, keep: false },
+  { s: 1.04, storey: 9, annex: true, stone: true, barrel: true, chimney: true, keep: false },
+  { s: 1.08, storey: 9, annex: true, stone: true, barrel: true, chimney: true, keep: true },
+];
+
+/** Kulenin seviye çizimleri: büyüklük, gövde uzaması, mazgal, kuşak ve sancak, yan kule. */
+interface TowerSpec {
+  readonly s: number;
+  readonly lift: number;
+  readonly crenel: boolean;
+  readonly banner: boolean;
+  readonly turret: boolean;
+}
+const TOWERS: readonly TowerSpec[] = [
+  { s: 0.92, lift: -5, crenel: false, banner: false, turret: false },
+  { s: 1, lift: 0, crenel: true, banner: false, turret: false },
+  { s: 1, lift: 9, crenel: true, banner: true, turret: false },
+  { s: 1.05, lift: 13, crenel: true, banner: true, turret: true },
+];
+
+const house = (level: number) => HOUSES[Math.min(HOUSES.length, Math.max(1, level)) - 1];
+const tower = (level: number) => TOWERS[Math.min(TOWERS.length, Math.max(1, level)) - 1];
+
+/** Sayı rozetinin yeri (merkeze göre, dünya birimi): ön duvarın ortası, tabanın hizası. */
+export function labelAt(type: BuildingArt, level: number): { x: number; y: number } {
+  if (type === 'village') {
+    const k = HUT * K * house(level).s;
+    return { x: -3 * k, y: 16 * k };
+  }
+  if (type === 'tower') return { x: 0, y: 20.5 * K * tower(level).s };
+  return { x: -7 * K, y: 17 * K };
+}
+
+/** Kulede okçunun yeri (okun çıktığı nokta), merkeze göre dünya birimi. */
+export function archerY(level: number): number {
+  const t = tower(level);
+  return (t.crenel ? -17 - t.lift : -9 - t.lift) * K * t.s;
+}
+
+/**
+ * Duman çıkan baca ağzı (merkeze göre, dünya birimi): demirhane ve bacalı köyler (4–5. seviye);
+ * bacasız binada null.
+ */
+export function smokeAt(type: BuildingArt, level: number): { x: number; y: number } | null {
+  if (type === 'forge') return { x: -14.5 * K, y: -36 * K };
+  if (type !== 'village' || !house(level).chimney) return null;
+  const h = house(level);
+  const k = HUT * K * h.s;
+  // houseChimney ile aynı yer: mahyanın 0,6'sı arkada, ağzın ortası.
+  return { x: (-3 + 9 * 0.6 + 0.5 + 1.9) * k, y: (-h.storey - 17.6 - 6 * 0.6 - 8.4) * k };
+}
 
 /** Bina katmanı; (0,0) binanın merkezi. */
-export function drawBuilding(ctx: Ctx, type: BuildingArt, layer: Layer): void {
+export function drawBuilding(ctx: Ctx, type: BuildingArt, level: number, layer: Layer): void {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.scale(K, K);
-  if (type === 'village') drawHut(ctx, layer);
-  else if (type === 'tower') drawTower(ctx, layer);
+  if (type === 'village') drawHut(ctx, layer, house(level));
+  else if (type === 'tower') drawTower(ctx, layer, tower(level));
   else drawSmithy(ctx, layer);
 }
 
@@ -115,16 +173,19 @@ function masonry(ctx: Ctx, x: number, y: number, w: number, h: number, row: numb
 
 // ------------------------------------------------------------------ köy
 
-/** Köy: alnı öne bakan yarım ahşap kulübe; iki yana inen saz çatı oyuncunun rengi. */
-function drawHut(ctx: Ctx, layer: Layer): void {
-  ctx.scale(HUT, HUT);
+/**
+ * Köy: alnı öne bakan yarım ahşap ev; saz çatı oyuncunun rengi. Seviye arttıkça büyür:
+ * 1 kulübe, 2 taş temelli ev, 3 yanına odunluk, 4 iki katlı ve bacalı, 5 alt katı taş, çatıda flama.
+ */
+function drawHut(ctx: Ctx, layer: Layer, h: HouseSpec): void {
+  ctx.scale(HUT * h.s, HUT * h.s);
   const L = -15;
   const R = 9;
-  const T = 0;
   const B = 17;
+  const T = -h.storey; // duvarın üstü; iki katlıda yukarıda
   const cx = (L + R) / 2;
-  const peak = -14; // ön alnın tepesi
-  const deep = { x: 9, y: -6 }; // kulübe derin: arka kenar daha çok kayar
+  const peak = T - 14; // ön alnın tepesi
+  const deep = { x: 9, y: -6 }; // ev derin: arka kenar daha çok kayar
   // Çatı kenarları: saçaklar alından taşar.
   const eaveL = [L - 3.2, T + 2.4];
   const eaveR = [R + 3.2, T + 2.4];
@@ -132,32 +193,51 @@ function drawHut(ctx: Ctx, layer: Layer): void {
   const back = (p: number[]) => [p[0] + deep.x, p[1] + deep.y];
   const gable = [L, B, L, T, cx, peak, R, T, R, B];
   if (layer === 'art') {
-    softShadow(ctx, 7, B + 0.5, 28, 7);
+    softShadow(ctx, h.annex ? 3 : 7, B + 0.5, h.annex ? 34 : 28, 7);
+    if (h.chimney) houseChimney(ctx, apex, deep);
+    if (h.annex) annexWall(ctx, L, B);
     // Sağ yan duvar (gölgede): sıva, ahşap direk, küçük pencere, taş taban.
     const side = [R, T, R + deep.x, T + deep.y, R + deep.x, B + deep.y, R, B];
     fill(ctx, linear(ctx, R, 0, R + deep.x, 0, [[0, '#c9b087'], [1, '#a28a63']]), () => poly(ctx, side));
     fill(ctx, radial(ctx, R + 4.5, 5, 3.5, [[0, '#ffe39a'], [1, '#d9842f']]), () => poly(ctx, [R + 3, 3.4, R + 6, 1.4, R + 6, 6.9, R + 3, 8.9]), 0.5);
     beam(ctx, R + deep.x - 1.5, T + deep.y, 1.5, B - T);
+    if (h.storey > 0) line(ctx, '#6a4528', 1.4, [R, 0, R + deep.x, deep.y]);
     fill(ctx, linear(ctx, R, 0, R + deep.x, 0, [[0, '#8e877b'], [1, '#6c655b']]), () =>
       poly(ctx, [R, B - 2.6, R + deep.x, B - 2.6 + deep.y, R + deep.x, B + deep.y + 0.8, R, B + 0.8]),
     );
     // Ön alın: sıva, alt kenarda koyulaşma.
     fill(ctx, linear(ctx, L, peak, R, B, [[0, '#fbf2dc'], [1, '#d8c095']]), () => poly(ctx, gable));
+    if (h.keep) {
+      // Alt kat yontma taş.
+      const ground = () => ctx.rect(L, 0, R - L, B);
+      fill(ctx, linear(ctx, L, 0, R, B, [[0, '#d3cbbb'], [1, '#9c9487']]), ground);
+      clipped(ctx, ground, () => masonry(ctx, L, 0, R - L, B, 3.4, 71));
+    }
     fill(ctx, linear(ctx, 0, B - 6, 0, B, [[0, 'rgba(80,50,25,0)'], [1, 'rgba(80,50,25,0.32)']]), () => poly(ctx, gable));
-    // Çatkı: köşe direkleri, alın kirişi, tepe direği, payandalar.
+    // Çatkı: köşe direkleri, alın kirişi, (iki katlıda) kat kirişi, tepe direği, payandalar.
     beam(ctx, L, T, 2.3, B - T);
     beam(ctx, R - 2.3, T, 2.3, B - T);
     beam(ctx, L, T - 0.4, R - L, 2.2);
+    if (h.storey > 0) beam(ctx, L, -0.6, R - L, 2.2);
     beam(ctx, cx - 1, peak + 2, 2, T - peak - 2);
     line(ctx, '#6a4528', 1.5, [L + 2, T, cx - 1, peak + 4.5]);
     line(ctx, '#6a4528', 1.5, [R - 2, T, cx + 1, peak + 4.5]);
+    if (h.storey > 0) {
+      warmWindow(ctx, L + 3.4, T + 2.6, 4, 4);
+      warmWindow(ctx, R - 7.4, T + 2.6, 4, 4);
+    }
     warmWindow(ctx, L + 3.6, 3.8, 5, 5);
     door(ctx, R - 7.4, 6.6, 4.8, B - 2.4);
-    stones(ctx, L - 0.6, B - 2.4, R - L + 0.6, 3.2, 11);
+    if (h.stone) stones(ctx, L - 0.6, B - 2.4, R - L + 0.6, 3.2, 11);
+    else beam(ctx, L - 0.6, B - 1.6, R - L + 0.6, 1.8);
     fill(ctx, 'rgba(0,0,0,0)', () => poly(ctx, [L - 0.6, B + 0.8, L - 0.6, T, cx, peak, R, T, R + deep.x, T + deep.y, R + deep.x, B + deep.y + 0.8, R, B + 0.8]), 0.9);
-    barrel(ctx, L - 3.6, B - 0.4);
+    if (h.barrel) {
+      if (h.annex) barrel(ctx, R + deep.x + 2.8, B - 1.6);
+      else barrel(ctx, L - 3.6, B - 0.4);
+    }
     return;
   }
+  if (h.annex) annexRoof(ctx, L);
   // Saz çatı: sağ eğim (görünen), sol eğimin üstte kalan şeridi, mahya; alnın önü kesilir.
   const right = [...apex, ...eaveR, ...back(eaveR), ...back(apex)];
   const left = [...eaveL, ...apex, ...back(apex), ...back(eaveL)];
@@ -190,6 +270,52 @@ function drawHut(ctx: Ctx, layer: Layer): void {
   line(ctx, '#9c9c9c', 2.6, [...eaveL, ...apex, ...eaveR]);
   line(ctx, 'rgba(255,255,255,0.6)', 0.7, [eaveL[0] + 0.6, eaveL[1] - 1.2, apex[0], apex[1] - 1.1, eaveR[0] - 0.6, eaveR[1] - 1.2]);
   line(ctx, '#f4f4f4', 2, [...apex, ...back(apex)]);
+  if (h.keep) pennant(ctx, apex[0] + deep.x * 0.25, apex[1] + deep.y * 0.25, 11);
+}
+
+/** Mahyanın arkasından yükselen taş baca; alt kısmını çatı örter. */
+function houseChimney(ctx: Ctx, apex: number[], deep: { x: number; y: number }): void {
+  const x = apex[0] + deep.x * 0.6 + 0.5;
+  const top = apex[1] + deep.y * 0.6 - 7;
+  const body = () => ctx.rect(x, top, 3.8, 14);
+  fill(ctx, linear(ctx, x, 0, x + 3.8, 0, [[0, '#cfc7b8'], [0.5, '#aaa293'], [1, '#7a7368']]), body, 0.7);
+  clipped(ctx, body, () => masonry(ctx, x, top, 3.8, 14, 2.4, 61));
+  fill(ctx, '#4a443d', () => ctx.rect(x - 0.6, top - 1.4, 5, 1.8), 0.6);
+}
+
+/** Yan sundurma: evin soluna yaslanan ahşap ek; açık bölmede odun yığını. */
+function annexWall(ctx: Ctx, L: number, B: number): void {
+  const x0 = L - 11;
+  const wall = [x0, B, x0, 9.4, L, 4.2, L, B];
+  fill(ctx, linear(ctx, x0, 0, L, 0, [[0, '#a8825a'], [1, '#7c5a3a']]), () => poly(ctx, wall), 0.8);
+  clipped(ctx, () => poly(ctx, wall), () => {
+    for (let x = x0 + 2.2; x < L; x += 2.2) line(ctx, 'rgba(50,30,15,0.45)', 0.5, [x, 0, x, B]);
+  });
+  const open = { x: x0 + 1.8, y: 11.4, w: 7, h: B - 11.4 - 0.4 };
+  fill(ctx, '#3b2a1c', () => ctx.rect(open.x, open.y, open.w, open.h), 0.5);
+  // Odun uçları: üç sıra, şaşırtmalı.
+  for (let r = 0; r < 3; r++) {
+    for (let i = 0; i < 3 - (r % 2); i++) {
+      const lx = open.x + 1.3 + i * 2.2 + (r % 2) * 1.1;
+      const ly = open.y + open.h - 1.1 - r * 1.9;
+      fill(ctx, radial(ctx, lx - 0.2, ly - 0.2, 1.1, [[0, '#e9c98c'], [0.6, '#c99a5c'], [1, '#8a5d33']]), () => ctx.arc(lx, ly, 1.05, 0, Math.PI * 2), 0.35);
+    }
+  }
+}
+
+/** Sundurmanın sola inen tek eğimli çatısı (oyuncunun rengi); evin arkasında kalan kısmı çizilmez. */
+function annexRoof(ctx: Ctx, L: number): void {
+  const f = [L + 0.5, 2.8, L - 13, 8.8];
+  const pts = [f[0], f[1], f[2], f[3], f[2] + 9, f[3] - 6, f[0] + 9, f[1] - 6];
+  clipped(ctx, () => ctx.rect(L - 20, -40, 20, 60), () => {
+    fill(ctx, linear(ctx, 0, f[1] - 6, 0, f[3], [[0, '#f2f2f2'], [1, '#a9a9a9']]), () => poly(ctx, pts), 0.9);
+    clipped(ctx, () => poly(ctx, pts), () => {
+      for (let i = 1; i < 5; i++) {
+        const t = i / 5;
+        line(ctx, 'rgba(90,90,90,0.5)', 0.5, [f[0] + 9 * t, f[1] - 6 * t, f[2] + 9 * t, f[3] - 6 * t]);
+      }
+    });
+  });
 }
 
 function barrel(ctx: Ctx, x: number, y: number): void {
@@ -200,79 +326,145 @@ function barrel(ctx: Ctx, x: number, y: number): void {
   fill(ctx, '#6e4626', () => ctx.ellipse(x, y - 6.4, 2.4, 0.8, 0, 0, Math.PI * 2));
 }
 
+/** Direkte dalgalanan flama (boyalı katmanda; direk koyu kalır). (x, y) direğin dibi. */
+function pennant(ctx: Ctx, x: number, y: number, height: number): void {
+  const top = y - height;
+  line(ctx, '#4a3b30', 1.2, [x, y, x, top]);
+  const flag = () => {
+    ctx.moveTo(x + 0.4, top);
+    ctx.quadraticCurveTo(x + 4, top - 1.5, x + 7, top + 0.4);
+    ctx.quadraticCurveTo(x + 9.5, top + 1.8, x + 12, top + 0.8);
+    ctx.lineTo(x + 11, top + 5.4);
+    ctx.quadraticCurveTo(x + 8.5, top + 6.4, x + 6.2, top + 5);
+    ctx.quadraticCurveTo(x + 3.5, top + 3.6, x + 0.4, top + 4.8);
+    ctx.closePath();
+  };
+  fill(ctx, linear(ctx, 0, top - 1, 0, top + 6, [[0, '#ffffff'], [1, '#bdbdbd']]), flag, 0.8);
+}
+
 // ------------------------------------------------------------------ kule
 
-/** Kule: yuvarlak taş gözcü kulesi; konik çatı ve flama oyuncunun rengi. */
-function drawTower(ctx: Ctx, layer: Layer): void {
-  // Yuvarlak gövde: soldan sağa açık-orta-koyu.
-  const round = (x0: number, x1: number) =>
-    linear(ctx, x0, 0, x1, 0, [
-      [0, '#9b9386'],
-      [0.22, '#dcd5c6'],
-      [0.5, '#c3bba9'],
-      [0.82, '#8f877a'],
-      [1, '#6c655b'],
-    ]);
+/** Yuvarlak taş gövdenin ışığı: soldan sağa açık-orta-koyu. */
+function roundStone(ctx: Ctx, x0: number, x1: number): CanvasGradient {
+  return linear(ctx, x0, 0, x1, 0, [
+    [0, '#9b9386'],
+    [0.22, '#dcd5c6'],
+    [0.5, '#c3bba9'],
+    [0.82, '#8f877a'],
+    [1, '#6c655b'],
+  ]);
+}
+
+/**
+ * Kule: yuvarlak taş gözcü kulesi; konik çatı ve flama oyuncunun rengi. Seviye arttıkça:
+ * 1 kısa, mazgalsız; 2 mazgallı; 3 daha uzun, kuşaklı, önünde sancak; 4 yanında küçük kule.
+ */
+function drawTower(ctx: Ctx, layer: Layer, t: TowerSpec): void {
+  ctx.scale(t.s, t.s);
+  const top = -8 - t.lift; // gövdenin üstü
   if (layer === 'art') {
-    softShadow(ctx, 6, 22, 19, 5.5);
+    softShadow(ctx, t.turret ? 10 : 6, 22, t.turret ? 25 : 19, 5.5);
+    if (t.turret) turretArt(ctx);
     // Taban.
-    fill(ctx, round(-13.5, 13.5), () => {
+    fill(ctx, roundStone(ctx, -13.5, 13.5), () => {
       ctx.moveTo(-13.5, 17.5);
       ctx.lineTo(13.5, 17.5);
       ctx.lineTo(13.5, 21);
       ctx.quadraticCurveTo(0, 24.5, -13.5, 21);
       ctx.closePath();
     }, 0.9);
-    const body = [-11.5, 18, -9.6, -8, 9.6, -8, 11.5, 18];
-    fill(ctx, round(-11.5, 11.5), () => poly(ctx, body));
-    clipped(ctx, () => poly(ctx, body), () => masonry(ctx, -12, -8, 24, 26, 4.2, 5, 1.4));
-    // Kapı ve ok deliği.
+    const body = [-11.5, 18, -9.6, top, 9.6, top, 11.5, 18];
+    fill(ctx, roundStone(ctx, -11.5, 11.5), () => poly(ctx, body));
+    clipped(ctx, () => poly(ctx, body), () => masonry(ctx, -12, top, 24, 18 - top, 4.2, 5, 1.4));
     door(ctx, -3.2, 11, 6.4, 18);
-    fill(ctx, '#2b2622', () => ctx.roundRect(-1, -5.5, 2, 6, 1));
+    if (t.banner) {
+      // Kuşak taşı ve iki yanda ok delikleri (ortayı sancak örter).
+      const y = top + (18 - top) * 0.52;
+      fill(ctx, roundStone(ctx, -11, 11), () => ctx.rect(-10.8, y, 21.6, 2.2), 0.6);
+      for (const x of [-7.2, 5.2]) fill(ctx, '#2b2622', () => ctx.roundRect(x, top + 4, 2, 5.5, 1));
+    } else {
+      fill(ctx, '#2b2622', () => ctx.roundRect(-1, top + 2.5, 2, 6, 1));
+    }
     fill(ctx, 'rgba(0,0,0,0)', () => poly(ctx, body), 0.9);
+    if (!t.crenel) return;
     // Mazgallı üst kat: konsollar, parapet, dişler.
-    for (let x = -11; x <= 9; x += 4) fill(ctx, round(x, x + 2), () => ctx.roundRect(x, -9.6, 2.2, 3.2, 0.8), 0.5);
-    fill(ctx, round(-14, 14), () => ctx.rect(-14, -16.5, 28, 7.5), 0.9);
-    clipped(ctx, () => ctx.rect(-14, -16.5, 28, 7.5), () => masonry(ctx, -14, -16.5, 28, 7.5, 3.75, 9, 0.8));
-    for (const x of [-14, -5.2, 3.6]) fill(ctx, round(x, x + 5.4), () => ctx.rect(x, -20, 5.4 + (x > 0 ? 5 : 0) * 0.08, 3.6), 0.8);
-    fill(ctx, round(10.5, 14), () => ctx.rect(10.5, -20, 3.5, 3.6), 0.8);
+    for (let x = -11; x <= 9; x += 4) fill(ctx, roundStone(ctx, x, x + 2), () => ctx.roundRect(x, top - 1.6, 2.2, 3.2, 0.8), 0.5);
+    fill(ctx, roundStone(ctx, -14, 14), () => ctx.rect(-14, top - 8.5, 28, 7.5), 0.9);
+    clipped(ctx, () => ctx.rect(-14, top - 8.5, 28, 7.5), () => masonry(ctx, -14, top - 8.5, 28, 7.5, 3.75, 9, 0.8));
+    for (const x of [-14, -5.2, 3.6]) fill(ctx, roundStone(ctx, x, x + 5.4), () => ctx.rect(x, top - 12, 5.4 + (x > 0 ? 5 : 0) * 0.08, 3.6), 0.8);
+    fill(ctx, roundStone(ctx, 10.5, 14), () => ctx.rect(10.5, top - 12, 3.5, 3.6), 0.8);
     return;
   }
-  // Konik çatı.
+  if (t.turret) turretCone(ctx);
+  // Konik çatı: mazgallı kulede parapetin üstünde, kısa kulede doğrudan gövdenin üstünde.
+  const base = t.crenel ? top - 9.5 : top + 0.5;
+  const half = t.crenel ? 16 : 13.5;
+  const apex = base - (t.crenel ? 26.5 : 23) - (t.banner ? 3 : 0);
   const cone = () => {
-    ctx.moveTo(-16, -17.5);
-    ctx.lineTo(0, -44);
-    ctx.lineTo(16, -17.5);
-    ctx.quadraticCurveTo(0, -13, -16, -17.5);
+    ctx.moveTo(-half, base);
+    ctx.lineTo(0, apex);
+    ctx.lineTo(half, base);
+    ctx.quadraticCurveTo(0, base + 4.5, -half, base);
     ctx.closePath();
   };
-  fill(ctx, linear(ctx, -16, 0, 16, 0, [[0, '#f0f0f0'], [0.3, '#ffffff'], [0.65, '#d2d2d2'], [1, '#909090']]), cone);
+  fill(ctx, linear(ctx, -half, 0, half, 0, [[0, '#f0f0f0'], [0.3, '#ffffff'], [0.65, '#d2d2d2'], [1, '#909090']]), cone);
   clipped(ctx, cone, () => {
     // Pul kiremit sıraları: aşağı kavisli.
-    for (let y = -40; y < -14; y += 3.4) {
-      const half = ((y + 44) / 26.5) * 16;
+    const h = base - apex;
+    for (let y = apex + 4; y < base + 3; y += 3.4) {
+      const w = ((y - apex) / h) * half;
       ctx.beginPath();
-      ctx.moveTo(-half - 1, y);
-      ctx.quadraticCurveTo(0, y + 3.2 * (half / 16), half + 1, y);
+      ctx.moveTo(-w - 1, y);
+      ctx.quadraticCurveTo(0, y + 3.2 * (w / half), w + 1, y);
       ctx.lineWidth = 0.7;
       ctx.strokeStyle = 'rgba(95,95,95,0.55)';
       ctx.stroke();
     }
-    line(ctx, 'rgba(255,255,255,0.55)', 1.2, [-1.5, -41, -8, -19]);
+    line(ctx, 'rgba(255,255,255,0.55)', 1.2, [-1.5, apex + 3, -half * 0.5, base - 1.5]);
   });
   fill(ctx, 'rgba(0,0,0,0)', cone, 1);
-  // Direk ve dalgalı flama.
-  line(ctx, '#4a3b30', 1.2, [0, -43, 0, -54]);
-  const flag = () => {
-    ctx.moveTo(0.4, -54);
-    ctx.quadraticCurveTo(4, -55.5, 7, -53.6);
-    ctx.quadraticCurveTo(9.5, -52.2, 12, -53.2);
-    ctx.lineTo(11, -48.6);
-    ctx.quadraticCurveTo(8.5, -47.6, 6.2, -49);
-    ctx.quadraticCurveTo(3.5, -50.4, 0.4, -49.2);
+  pennant(ctx, 0, apex + 1, 11);
+  if (t.banner) {
+    // Parapetin altından sarkan sancak, çatallı uç.
+    const y0 = top + 0.8;
+    const y1 = top + Math.min(13, (18 - top) * 0.45);
+    const cloth = () => {
+      ctx.moveTo(-4.2, y0);
+      ctx.lineTo(4.2, y0);
+      ctx.lineTo(4.2, y1);
+      ctx.lineTo(0, y1 - 2.6);
+      ctx.lineTo(-4.2, y1);
+      ctx.closePath();
+    };
+    fill(ctx, linear(ctx, -4.2, 0, 4.2, 0, [[0, '#ffffff'], [1, '#c2c2c2']]), cloth, 0.8);
+    // Arma: koyu çapraz şerit (boyanınca rengin koyusu).
+    line(ctx, 'rgba(70,70,70,0.75)', 1.1, [-2.2, y0 + 2.5, 2.2, y0 + 6.5]);
+    line(ctx, 'rgba(70,70,70,0.75)', 1.1, [2.2, y0 + 2.5, -2.2, y0 + 6.5]);
+    fill(ctx, '#5a4a3a', () => ctx.rect(-5, y0 - 0.9, 10, 1.4));
+  }
+}
+
+/** 4. seviyede ana kulenin sağ arkasındaki küçük kule (gövde). */
+function turretArt(ctx: Ctx): void {
+  const body = [17.2, 15, 18, -6, 28, -6, 28.8, 15];
+  fill(ctx, roundStone(ctx, 17, 29), () => poly(ctx, body));
+  clipped(ctx, () => poly(ctx, body), () => masonry(ctx, 17, -6, 12, 21, 3.6, 81, 1));
+  fill(ctx, '#2b2622', () => ctx.roundRect(22.2, 0, 1.8, 4.6, 0.9));
+  fill(ctx, 'rgba(0,0,0,0)', () => poly(ctx, body), 0.9);
+  fill(ctx, roundStone(ctx, 16.4, 29.6), () => ctx.rect(16.4, -10.5, 13.2, 4.8), 0.8);
+}
+
+/** Küçük kulenin konik çatısı ve flaması (boyalı katman). */
+function turretCone(ctx: Ctx): void {
+  const cone = () => {
+    ctx.moveTo(15.4, -10.2);
+    ctx.lineTo(23, -27);
+    ctx.lineTo(30.6, -10.2);
+    ctx.quadraticCurveTo(23, -7.6, 15.4, -10.2);
     ctx.closePath();
   };
-  fill(ctx, linear(ctx, 0, -55, 0, -48, [[0, '#ffffff'], [1, '#bdbdbd']]), flag, 0.8);
+  fill(ctx, linear(ctx, 15.4, 0, 30.6, 0, [[0, '#f0f0f0'], [0.35, '#ffffff'], [1, '#8e8e8e']]), cone, 0.9);
+  pennant(ctx, 23, -26.4, 8);
 }
 
 // ------------------------------------------------------------------ demirhane

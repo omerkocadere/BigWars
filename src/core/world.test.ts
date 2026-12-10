@@ -182,17 +182,58 @@ describe('gönderme (K5)', () => {
 });
 
 describe('savaş (K6)', () => {
-  it('moral 0, demirhanesiz: 40 asker 30 askerli 2. seviye köyü alıyor, ~6 kalıyor, köy 1. seviyeye düşüyor', () => {
+  it('moral 0, demirhanesiz: 40 asker 30 askerli 2. seviye köyü alıyor, 7 kalıyor, köy 1. seviyeye düşüyor', () => {
     const w = world([b('tower', 1, 1, 40, 100, 360), b('village', 2, 0, 30, 400, 360), P2_CORNER]);
     w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
     settle(w);
     const village = w.buildings[1];
     expect(village.owner).toBe(1);
     expect(village.level).toBe(1);
-    expect(village.units).toBeCloseTo(40 / 1.1 - 30, 5); // 6.36
-    // Moral: ilk 32 ölü puanı 0'da keser; son sırada +100 (tarafsız Sv2 köy) − 10 × (8 − 6.36).
+    // 30 savunan × 1,1 = 33 saldıranın gücü; 40 − 33 = 7 asker içeri girer.
+    expect(village.units).toBeCloseTo(7, 5);
+    // Moral: ilk 32 ölü puanı 0'da keser; son sırada +100 (tarafsız Sv2 köy) − 10 × 1 ölü.
     // Her vuruşta 1e-6'ya yuvarlama yapıldığı için 1e-4 hassasiyet yeterli.
-    expect(w.players[1].points).toBeCloseTo(100 - 10 * (8 - (40 / 1.1 - 30)), 4);
+    expect(w.players[1].points).toBeCloseTo(90, 4);
+  });
+
+  it('saldırı %200 olan 10 asker, savunma %100 olan 10 askerli köyü alıyor, içeride 5 asker kalıyor', () => {
+    // 4 demirhane: saldırı ×2. Her saldıran 2 savunan öldürür; 10 savunana 5 saldıran yeter, 5'i girer.
+    const forges = Array.from({ length: 4 }, (_, i) => b('forge', 1, 1, 0, 100 + i * 60, 100));
+    // Oyuncu 2'nin köşedeki kulesi nüfusu tavanda tutar (10 + 10 = köy kapasitesi 20): köy yolda üretmez.
+    const w = world([...forges, b('tower', 1, 1, 10, 100, 360), b('village', 1, 2, 10, 400, 360), b('tower', 1, 2, 10, 1270, 710)]);
+    expect(w.attackMultiplier(1)).toBe(2);
+    expect(w.defenseMultiplier(w.buildings[5])).toBe(1);
+    w.command({ kind: 'send', player: 1, from: [4], to: 5, percent: 100 });
+    settle(w);
+    expect(w.buildings[5].owner).toBe(1);
+    expect(w.buildings[5].units).toBeCloseTo(5, 6);
+    // Savunan, öldürdüğü 5 saldıran için +50 alır. Köy kaybının −50'si önce işlenir ve puan 0'ın
+    // altına inmez (K9.3); sonuç 50.
+    expect(w.players[2].points).toBeCloseTo(50, 6);
+  });
+
+  it('boş binaya giren asker çoğalmıyor: saldırı ×2 ile 8 asker 8 olarak giriyor', () => {
+    const forges = Array.from({ length: 4 }, (_, i) => b('forge', 1, 1, 0, 100 + i * 60, 100));
+    const w = world([...forges, b('tower', 1, 1, 8, 100, 360), b('village', 1, 2, 0, 400, 360), b('tower', 1, 2, 20, 1270, 710)]);
+    w.command({ kind: 'send', player: 1, from: [4], to: 5, percent: 100 });
+    settle(w);
+    expect(w.buildings[5]).toMatchObject({ owner: 1, units: 8 });
+  });
+
+  it('eşit güçte bina düşmüyor: 20 asker 20 askerli 1. seviye köyde 0 bırakıyor', () => {
+    const w = world([b('tower', 1, 1, 20, 100, 360), b('village', 1, 0, 20, 400, 360), P2_CORNER]);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    settle(w);
+    expect(w.buildings[1]).toMatchObject({ owner: 0, units: 0 });
+  });
+
+  it('20 asker 20 askerli 2. seviye köyü alamıyor: savunma ×1,1, içeride 1,8 kalıyor (ekranda 1)', () => {
+    const w = world([b('tower', 1, 1, 20, 100, 360), b('village', 2, 0, 20, 400, 360), P2_CORNER]);
+    w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
+    settle(w);
+    expect(w.buildings[1].owner).toBe(0);
+    expect(w.buildings[1].units).toBeCloseTo(20 - 20 / 1.1, 5);
+    expect(Math.floor(w.buildings[1].units)).toBe(1);
   });
 
   it('kendi binasına giden asker takviye oluyor, kapasiteyi aşabiliyor', () => {

@@ -1,8 +1,8 @@
 import type * as Phaser from 'phaser';
 import { samplePath, type PathSample } from '../core/path.ts';
 import type { GameEvent } from '../core/types.ts';
-import type { Building, World } from '../core/world.ts';
-import { CHIMNEY, LABEL_X, LABEL_Y, PIP_Y } from '../render/buildings.ts';
+import type { Building, Row, World } from '../core/world.ts';
+import { archerY, labelAt, smokeAt } from '../render/buildings.ts';
 import { tierFor, WARRIOR } from '../render/medieval.ts';
 import { PILL } from '../render/ui-art.ts';
 import { UnitBlitter } from '../render/UnitBlitter.ts';
@@ -26,8 +26,17 @@ const ARROW = { width: 6, alpha: 0.6, head: 20, angle: 0.55 } as const;
 const BLINK = { ms: 700, dim: 0.55, grow: 0.12 } as const;
 const LANE = 5.5; // sıradaki askerler arası yanal mesafe
 const WALK_RATE = 0.008; // yürüme karesi / ms
-/** Kule okunun uçuşu (ms) ve en yüksek kavisi. */
-const SHOT = { ms: 260, arc: 22 } as const;
+/** Kule oku: uçuş süresi = taban + mesafe × katsayı (ms); en yüksek kavis. */
+const SHOT = { baseMs: 120, msPerUnit: 1.1, arc: 22 } as const;
+/**
+ * Binaya giriş ve çıkış: kapıya bu kadar kala sıra yanal olarak daralır (giriş, çıkış), askerler
+ * tek sıra olur (aralık), kapıda bu mesafede sönerek içeri girer.
+ */
+const DOOR = { squeezeIn: 34, squeezeOut: 22, gap: 3.2, fade: 7 } as const;
+/** Vurulan askerin düştüğü yerde kalkan toz (ms). */
+const HIT_MS = 320;
+/** Binaya giren ya da vurulup oku beklenen sıra en çok bu kadar çizilir (ms). */
+const TRAIL_MAX_MS = 3000;
 const CAPTURE_MS = 550;
 /** Ele geçirmede saçılan kıvılcımlar: sayı, yol. */
 const BURST = { sparks: 10, reach: 34 } as const;
@@ -35,18 +44,32 @@ const BURST = { sparks: 10, reach: 34 } as const;
 const GLITTER = { sparks: 9, ms: 900, rise: 34 } as const;
 /** Sayı rozetindeki rakam boyu ve yazının iki yanındaki boşluk. */
 const BADGE = { size: DIGIT_SIZE * 0.72, pad: 4.5 } as const;
-const MAX_PIPS = 5;
 /** İlerleme halkasındaki nokta sayısı (yükseltme/dönüşüm). */
 const PROGRESS_DOTS = 16;
-/** Baca dumanı: her demirhanede kaç bulut, bir bulutun ömrü (ms) ve yükselişi. */
+/** Baca dumanı: her bacada kaç bulut, bir bulutun ömrü (ms) ve yükselişi. */
 const SMOKE = { puffs: 3, ms: 1800, rise: 24 } as const;
+/** Menzil halkasının dönüş hızı (radyan / ms) ve saydamlığı. */
+const RANGE = { spin: 0.00012, alpha: 0.85 } as const;
 
+/** Kuleden çıkan ok. Askeri, ok varınca öldürür (çekirdekte atış anında ölmüştür, K7.2). */
 interface Shot {
-  x1: number;
-  y1: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly row: Row;
+  readonly t: number;
+  readonly ms: number;
+  /** Okun hedefi: vurulacak askerin son çizilen yeri. */
   x2: number;
   y2: number;
-  t: number;
+}
+
+/** Yoldan çıkmış ama hâlâ çizilen sıra: binaya giren askerler ya da okunu bekleyen vurulmuşlar. */
+interface Trail {
+  readonly row: Row;
+  /** Binaya giren (canlı) asker sayısı; yalnızca vurulmuşlar kaldıysa 0. */
+  readonly size: number;
+  readonly dist: number;
+  readonly t: number;
 }
 
 interface Pulse {
@@ -71,7 +94,6 @@ interface BuildingSprites {
   /** Binanın kendi renkli çizimi ve üstünde sahibin rengine boyanan katman (çatı, flama). */
   readonly art: Phaser.GameObjects.Image;
   readonly paint: Phaser.GameObjects.Image;
-  readonly pips: Phaser.GameObjects.Image[];
   /** Sayı rozeti: sol uç, uzayan orta, sağ uç; üstünde sayı. */
   readonly badge: readonly [Phaser.GameObjects.Image, Phaser.GameObjects.Image, Phaser.GameObjects.Image];
   readonly label: Phaser.GameObjects.BitmapText;
@@ -80,22 +102,33 @@ interface BuildingSprites {
   units: number;
 }
 
+/** 0..1 arası yumuşak geçiş. */
+const smooth = (v: number) => {
+  const x = v <= 0 ? 0 : v >= 1 ? 1 : v;
+  return x * x * (3 - 2 * x);
+};
+const clamp01 = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
 /**
- * Çekirdeği çizer; hiçbir kuralı değiştirmez. Binalar atlastaki iki katmanlı resimler
- * (köy kulübe, kule gözcü kulesi, demirhane atölye); askerler tek Blitter'da ayrı ayrı
- * çizilir ve sahiplerinin demirhane sayısına göre gelişir (köylüden paladine).
+ * Çekirdeği çizer; hiçbir kuralı değiştirmez. Binalar atlastaki iki katmanlı resimler, her
+ * seviyenin kendi çizimi var (bina geliştikçe büyür). Askerler tek Blitter'da ayrı ayrı çizilir
+ * ve sahiplerinin demirhane sayısına göre gelişir (köylüden paladine).
+ * - Kule okunun vurduğu asker, ok varana kadar yürür; ok varınca düşer.
+ * - Askerler binadan tek sıra çıkar ve yana açılır; varınca kapıda daralıp tek sıra girer.
  * Graphics kullanılmaz: Phaser 4'te her karede yeniden üçgenlenip pahalı. Çizgiler, halkalar
  * ve noktalar havuzdaki resimlerdir.
  */
 export class WorldView {
   private readonly world: World;
   private readonly colors: PlayerColors;
+  private readonly tickMs: number;
   private readonly lines: SpritePool;
   private readonly dots: SpritePool;
   private readonly arrows: SpritePool;
   private readonly fxRings: SpritePool;
   private readonly sparks: SpritePool;
   private readonly smoke: SpritePool;
+  private readonly dust: SpritePool;
   private readonly sprites: BuildingSprites[];
   private readonly blitter: UnitBlitter;
   private readonly bobs: Phaser.GameObjects.Bob[] = [];
@@ -103,33 +136,40 @@ export class WorldView {
   private readonly frames: Phaser.Textures.Frame[][];
   /** Oyuncu başına bu karedeki asker aşaması (demirhane sayısı). */
   private readonly tiers: number[];
-  /** Son çizilen sıra konumları; o adımda ölen sıraya ateşi çizmek için. */
-  private readonly rowPos = new Map<number, { x: number; y: number }>();
   private readonly sample: PathSample = { x: 0, y: 0, dx: 0, dy: 0 };
+  /** Son karede yolda olan sıralar (kimlikle): yoldan çıkan sırayı olaylardan bulmak için. */
+  private readonly seen = new Map<number, Row>();
+  /** Sıra başına, vurulmuş ama oku henüz varmamış asker sayısı. */
+  private readonly doomed = new Map<number, number>();
+  /** Bu karede çizilen vurulmuş askerlerin yerleri (sıra kimliğiyle); oklar buraya uçar. */
+  private readonly targets = new Map<number, Array<{ x: number; y: number }>>();
+  private trails: Trail[] = [];
   private shots: Shot[] = [];
+  private hits: Array<{ x: number; y: number; t: number }> = [];
   private pulses: Pulse[] = [];
   private glitters: Glitter[] = [];
 
   constructor(scene: Phaser.Scene, world: World, colors: PlayerColors) {
     this.world = world;
     this.colors = colors;
+    this.tickMs = 1000 / world.rules.ticksPerSecond;
     const add = scene.add;
     this.lines = new SpritePool(scene, 'pixel', DEPTH.lines);
     this.dots = new SpritePool(scene, 'bead', DEPTH.fx);
     this.arrows = new SpritePool(scene, 'arrow', DEPTH.fx);
     this.fxRings = new SpritePool(scene, 'ring', DEPTH.fx);
     this.sparks = new SpritePool(scene, 'spark', DEPTH.fx);
+    this.dust = new SpritePool(scene, 'puff', DEPTH.fx);
     // Askerler 2 kat çözünürlükte çizilir; Blitter ölçeklenmediği için yarım ölçekli kabın içinde.
     this.blitter = new UnitBlitter(scene, 0, 0, ATLAS);
     add.container(0, 0, [this.blitter]).setScale(ART_SCALE).setDepth(DEPTH.units);
     this.frames = UNIT_FRAMES.map((tier) => tier.map((name) => scene.textures.getFrame(ATLAS, name)));
     this.tiers = world.players.map(() => 0);
     this.sprites = world.buildings.map((b) => ({
-      range: add.image(b.x, b.y, ATLAS, 'range').setDepth(DEPTH.ranges).setAlpha(0.35),
+      range: add.image(b.x, b.y, ATLAS, 'range').setDepth(DEPTH.ranges).setAlpha(RANGE.alpha),
       ring: add.image(b.x, b.y, ATLAS, 'ring').setScale(ART_SCALE).setDepth(DEPTH.bodies),
-      art: add.image(b.x, b.y, ATLAS, buildingFrame(b.type, 'art')).setScale(ART_SCALE).setDepth(DEPTH.bodies),
-      paint: add.image(b.x, b.y, ATLAS, buildingFrame(b.type, 'paint')).setScale(ART_SCALE).setDepth(DEPTH.bodies),
-      pips: Array.from({ length: MAX_PIPS }, () => add.image(b.x, b.y, ATLAS, 'star').setScale(ART_SCALE).setDepth(DEPTH.bodies)),
+      art: add.image(b.x, b.y, ATLAS, buildingFrame(b.type, 'art', b.level)).setScale(ART_SCALE).setDepth(DEPTH.bodies),
+      paint: add.image(b.x, b.y, ATLAS, buildingFrame(b.type, 'paint', b.level)).setScale(ART_SCALE).setDepth(DEPTH.bodies),
       badge: [
         add.image(b.x, b.y, ATLAS, 'pill-l').setOrigin(1, 0.5).setScale(ART_SCALE).setDepth(DEPTH.labels),
         add.image(b.x, b.y, ATLAS, 'pill-m').setDepth(DEPTH.labels),
@@ -149,11 +189,11 @@ export class WorldView {
   /** Son adımların olaylarından efekt üretir. */
   handleEvents(events: readonly GameEvent[], now: number): void {
     for (const e of events) {
-      if (e.kind === 'shot') {
-        const t = this.world.buildings[e.tower];
-        const row = this.world.rows.find((r) => r.id === e.row);
-        const pos = row ? this.world.rowPosition(row) : this.rowPos.get(e.row);
-        if (pos) this.shots.push({ x1: t.x, y1: t.y - 20, x2: pos.x, y2: pos.y - 3, t: now });
+      if (e.kind === 'shot') this.onShot(e.tower, e.row, now);
+      else if (e.kind === 'arrive') {
+        const row = this.findRow(e.row);
+        // Varan sıra kapıda tek sıra olup içeri girer; vurulmuşları da yanında yürür.
+        if (row) this.trails.push({ row, size: e.size, dist: row.path.length, t: now });
       } else if (e.kind === 'capture') {
         const b = this.world.buildings[e.building];
         this.pulses.push({ x: b.x, y: b.y, color: this.colors.of(e.to), t: now });
@@ -163,6 +203,23 @@ export class WorldView {
         this.glitters.push({ x: b.x, y: b.y, t: now, seeds: Array.from({ length: GLITTER.sparks }, () => Math.random()) });
       }
     }
+  }
+
+  /** Kule atışı: asker çekirdekte öldü; ekranda ok varana kadar sırasında yürür. */
+  private onShot(towerId: number, rowId: number, now: number): void {
+    const row = this.findRow(rowId);
+    if (!row) return;
+    const t = this.world.buildings[towerId];
+    this.doomed.set(row.id, (this.doomed.get(row.id) ?? 0) + 1);
+    // Sıranın son askeri vurulduysa sıra yoldan kalktı: okunu bekleyen asker yine çizilsin.
+    if (row.size === 0 && !this.trails.some((tr) => tr.row === row)) this.trails.push({ row, size: 0, dist: row.dist, t: now });
+    const y1 = t.y + archerY(t.level);
+    const dist = Math.hypot(row.x - t.x, row.y - y1);
+    this.shots.push({ x1: t.x, y1, row, t: now, ms: SHOT.baseMs + dist * SHOT.msPerUnit, x2: row.x, y2: row.y });
+  }
+
+  private findRow(id: number): Row | undefined {
+    return this.seen.get(id) ?? this.world.rows.find((r) => r.id === id);
   }
 
   /** `alpha`: son adımdan bu yana geçen adım kesri (0..1), yürüyüşü yumuşatır. */
@@ -184,29 +241,28 @@ export class WorldView {
     s.art.setAlpha(alpha);
     s.paint.setAlpha(alpha);
     s.ring.setScale(ART_SCALE * (1 + BLINK.grow * blink)).setAlpha(1 - 0.5 * blink);
+    if (b.type === 'tower') s.range.setRotation(now * RANGE.spin);
 
-    // Sahip, tür ya da seviye değişince şekli güncelle.
+    // Sahip, tür ya da seviye değişince çizimi güncelle (her seviyenin kendi resmi var).
     const key = `${b.owner}:${b.type}:${b.level}`;
     if (key !== s.key) {
       s.key = key;
       const color = this.colors.of(b.owner);
-      const o = buildingOrigin(b.type);
-      s.art.setFrame(buildingFrame(b.type, 'art')).setOrigin(o.x, o.y);
-      s.paint.setFrame(buildingFrame(b.type, 'paint')).setOrigin(o.x, o.y).setTint(color);
+      const o = buildingOrigin(b.type, b.level);
+      s.art.setFrame(buildingFrame(b.type, 'art', b.level)).setOrigin(o.x, o.y);
+      s.paint.setFrame(buildingFrame(b.type, 'paint', b.level)).setOrigin(o.x, o.y).setTint(color);
       for (const part of s.badge) part.setTint(color);
       s.units = -1; // rozet yeni yerinde yeniden boyutlansın
       const isTower = b.type === 'tower';
       s.range.setVisible(isTower).setTint(color);
       if (isTower) s.range.setScale(this.world.rules.tower.levels[b.level - 1].range / SHAPE.range);
-      const pips = b.type === 'forge' ? 0 : b.level; // demirhanenin seviyesi yok
-      const y = b.y + PIP_Y[b.type];
-      s.pips.forEach((p, i) => p.setVisible(i < pips).setPosition(b.x + (i - (pips - 1) / 2) * 10, y));
     }
     const n = Math.floor(b.units); // K2.2: ekranda aşağı yuvarlanır
     if (n !== s.units) {
       s.units = n;
       s.label.setText(String(n));
-      this.placeBadge(s, b.x + LABEL_X[b.type], b.y + LABEL_Y[b.type]);
+      const at = labelAt(b.type, b.level);
+      this.placeBadge(s, b.x + at.x, b.y + at.y);
     }
   }
 
@@ -292,59 +348,137 @@ export class WorldView {
   private drawUnits(alpha: number, now: number): void {
     const list = this.blitter.drawList;
     list.length = 0;
-    this.rowPos.clear();
+    this.seen.clear();
+    for (const pos of this.targets.values()) pos.length = 0;
     for (let p = 1; p < this.tiers.length; p++) this.tiers[p] = tierFor(this.world.forgeCount(p));
     let used = 0;
     for (const row of this.world.rows) {
-      const { path } = row;
-      const d = Math.min(path.length, row.dist + this.world.speedPerTick(row.owner) * alpha);
-      const p = this.sample;
-      samplePath(path, d, row.seg, p);
-      const cx = p.x;
-      const cy = p.y;
-      this.rowPos.set(row.id, { x: cx, y: cy });
-      const px = -p.dy;
-      const py = p.dx;
-      const tint = this.colors.of(row.owner);
-      const frames = this.frames[this.tiers[row.owner]];
-      const flip = p.dx < 0;
-      // Çevrilen karede ayaklar öbür yana düşer; ayak hep yolun üstünde kalsın.
-      const footX = (flip ? WARRIOR.w - WARRIOR.footX : WARRIOR.footX) * HD;
-      // Bölünmüş sıranın parçası, bütün sıradaki yerinde durur: binadan önce ve sonra iki
-      // parça yan yana tek sıra gibi görünür (K5.5).
-      const first = row.slots > 0 ? row.slot - (row.slots - 1) / 2 : -(row.size - 1) / 2;
-      for (let k = 0; k < row.size; k++) {
-        const off = (first + k) * LANE;
-        if (used === this.bobs.length) this.bobs.push(this.blitter.create(0, 0, frames[0]));
-        const bob = this.bobs[used++];
-        bob.x = (cx + px * off) * HD - footX;
-        bob.y = (cy + py * off + 1 - WARRIOR.footY) * HD;
-        bob.tint = tint;
-        bob.flipX = flip;
-        bob.setFrame(frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) & 3]);
-        list.push(bob);
-      }
+      this.seen.set(row.id, row);
+      const d = Math.min(row.path.length, row.dist + this.world.speedPerTick(row.owner) * alpha);
+      used = this.drawRow(row, d, row.size, now, used);
     }
+    // Yoldan çıkmış sıralar: kapıdan girenler ve okunu bekleyen vurulmuşlar.
+    this.trails = this.trails.filter((tr) => {
+      const doomed = this.doomed.get(tr.row.id) ?? 0;
+      const age = now - tr.t;
+      const d = tr.dist + (this.world.speedPerTick(tr.row.owner) * age) / this.tickMs;
+      const inside = d > tr.row.path.length + (tr.size + doomed) * DOOR.gap + DOOR.fade;
+      if (age > TRAIL_MAX_MS || (doomed === 0 && (tr.size === 0 || inside))) return false;
+      used = this.drawRow(tr.row, d, tr.size, now, used);
+      return true;
+    });
     list.sort((a, b) => a.y - b.y);
   }
 
+  /**
+   * Bir sıranın askerleri; `d` sıranın yoldaki yeri (yolun sonunu aşabilir: kapıdan giriyor).
+   * `live` canlı asker sayısı; arkasından vurulmuş (oku beklenen) askerler gelir.
+   */
+  private drawRow(row: Row, d: number, live: number, now: number, used: number): number {
+    const doomed = this.doomed.get(row.id) ?? 0;
+    const n = live + doomed;
+    if (n === 0) return used;
+    const { path } = row;
+    const len = path.length;
+    const p = this.sample;
+    samplePath(path, Math.min(Math.max(d, 0), len), row.seg, p);
+    // Yolun ucundan öteye (kapıdan içeri) son yönde uzanır.
+    const over = d > len ? d - len : 0;
+    const cx = p.x + p.dx * over;
+    const cy = p.y + p.dy * over;
+    const px = -p.dy;
+    const py = p.dx;
+    // Kapıya yaklaşırken ve kapıdan çıkarken sıra daralır, askerler tek sıra olur.
+    const spread = Math.min(smooth(d / DOOR.squeezeOut), smooth((len - d) / DOOR.squeezeIn));
+    const tint = this.colors.of(row.owner);
+    const frames = this.frames[this.tiers[row.owner]];
+    const flip = p.dx < 0;
+    // Çevrilen karede ayaklar öbür yana düşer; ayak hep yolun üstünde kalsın.
+    const footX = (flip ? WARRIOR.w - WARRIOR.footX : WARRIOR.footX) * HD;
+    // Bölünmüş sıranın parçası, bütün sıradaki yerinde durur: binadan önce ve sonra iki
+    // parça yan yana tek sıra gibi görünür (K5.5).
+    const first = row.slots > 0 ? row.slot - (row.slots - 1) / 2 : -(n - 1) / 2;
+    let targets: Array<{ x: number; y: number }> | undefined;
+    if (doomed > 0) {
+      targets = this.targets.get(row.id);
+      if (!targets) this.targets.set(row.id, (targets = []));
+    }
+    const list = this.blitter.drawList;
+    for (let k = 0; k < n; k++) {
+      const pos = first + k;
+      // Ortadaki önde, kenardakiler sırayla arkada: tek sıraya geçerken sıralama.
+      const rank = Math.max(0, Math.round(2 * Math.abs(pos)) - (pos > 0 ? 1 : 0));
+      const along = -rank * DOOR.gap * (1 - spread);
+      const u = d + along; // askerin kendi yeri
+      const fade = clamp01(u / DOOR.fade) * clamp01((len + 2 - u) / DOOR.fade);
+      const off = pos * LANE * spread;
+      const x = cx + px * off + p.dx * along;
+      const y = cy + py * off + p.dy * along;
+      if (k >= live) targets?.push({ x, y });
+      if (fade <= 0.02) continue; // binanın içinde
+      if (used === this.bobs.length) this.bobs.push(this.blitter.create(0, 0, frames[0]));
+      const bob = this.bobs[used++];
+      bob.x = x * HD - footX;
+      bob.y = (y + 1 - WARRIOR.footY) * HD;
+      bob.tint = tint;
+      bob.flipX = flip;
+      bob.alpha = fade;
+      bob.setFrame(frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) & 3]);
+      list.push(bob);
+    }
+    return used;
+  }
+
   private drawFx(now: number): void {
-    // Kule okları: kuleden askere kavisle uçar, uçuş yönüne döner.
+    // Kule okları: kuleden vurulacak askere kavisle uçar, uçuş yönüne döner. Ok varınca asker düşer.
     this.arrows.begin();
-    this.shots = this.shots.filter((s) => now - s.t < SHOT.ms);
-    for (const s of this.shots) {
-      const k = (now - s.t) / SHOT.ms;
-      const dx = s.x2 - s.x1;
-      const dy = s.y2 - s.y1;
+    const taken = new Map<number, number>();
+    this.shots = this.shots.filter((s) => {
+      const i = taken.get(s.row.id) ?? 0;
+      taken.set(s.row.id, i + 1);
+      const target = this.targets.get(s.row.id)?.[i];
+      if (target) {
+        s.x2 = target.x;
+        s.y2 = target.y;
+      }
+      const k = (now - s.t) / s.ms;
+      if (k >= 1) {
+        const left = (this.doomed.get(s.row.id) ?? 1) - 1;
+        if (left > 0) this.doomed.set(s.row.id, left);
+        else this.doomed.delete(s.row.id);
+        this.hits.push({ x: s.x2, y: s.y2, t: now });
+        return false;
+      }
+      const ex = s.x2;
+      const ey = s.y2 - 4; // askerin gövdesi
+      const dx = ex - s.x1;
+      const dy = ey - s.y1;
       const h = Math.min(SHOT.arc, Math.hypot(dx, dy) * 0.3);
       this.arrows
         .next()
         .setPosition(s.x1 + dx * k, s.y1 + dy * k - 4 * h * k * (1 - k))
         .setRotation(Math.atan2(dy - 4 * h * (1 - 2 * k), dx))
-        .setScale(ART_SCALE * 1.3)
-        .setAlpha(k > 0.85 ? (1 - k) / 0.15 : 1);
-    }
+        .setScale(ART_SCALE * 1.4)
+        .setAlpha(1);
+      return true;
+    });
     this.arrows.end();
+    // Oku beklenen sıra kalmadıysa sayaç da kalmasın.
+    for (const id of this.doomed.keys()) if (!taken.has(id)) this.doomed.delete(id);
+
+    // Vurulan askerin düştüğü yerde toz.
+    this.dust.begin();
+    this.hits = this.hits.filter((h) => now - h.t < HIT_MS);
+    for (const h of this.hits) {
+      const k = (now - h.t) / HIT_MS;
+      this.dust
+        .next()
+        .setPosition(h.x, h.y - 2 - 4 * k)
+        .setScale(ART_SCALE * (0.5 + 0.9 * k))
+        .setTint(0xe6d6b8)
+        .setAlpha(0.85 * (1 - k));
+    }
+    this.dust.end();
 
     this.fxRings.begin();
     this.sparks.begin();
@@ -394,15 +528,17 @@ export class WorldView {
     }
     this.sparks.end();
 
-    // Sahipli demirhanelerin bacası tüter.
+    // Sahipli demirhanelerin ve büyük köylerin bacası tüter.
     this.smoke.begin();
     for (const b of this.world.buildings) {
-      if (b.type !== 'forge' || b.owner === 0) continue;
+      if (b.owner === 0) continue;
+      const at = smokeAt(b.type, b.level);
+      if (!at) continue;
       for (let i = 0; i < SMOKE.puffs; i++) {
         const k = (now / SMOKE.ms + i / SMOKE.puffs + b.id * 0.37) % 1;
         this.smoke
           .next()
-          .setPosition(b.x + CHIMNEY.x + Math.sin(k * 5 + b.id) * 2.5 + k * 6, b.y + CHIMNEY.y - k * SMOKE.rise)
+          .setPosition(b.x + at.x + Math.sin(k * 5 + b.id) * 2.5 + k * 6, b.y + at.y - k * SMOKE.rise)
           .setScale(ART_SCALE * (0.55 + k * 0.9))
           .setAlpha(0.75 * (1 - k) * Math.min(1, k * 6));
       }

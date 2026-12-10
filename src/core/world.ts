@@ -390,15 +390,20 @@ export class World {
       return;
     }
     const pts = this.rules.morale.points;
-    const killed = (r.size * this.attackMultiplier(r.owner)) / this.defenseMultiplier(b); // K6.2
+    const a = this.attackMultiplier(r.owner);
+    const d = this.defenseMultiplier(b);
     const defender = b.owner;
-    b.units = snap(b.units - killed);
+    // K6.2: her saldıran a/d savunan öldürür. Savunanların hepsini öldürmek için gereken saldıran
+    // sayısı savunan × d / a; sıra bundan büyükse bina düşer, artan saldıranlar içeri girer (K6.3).
+    const need = (b.units * d) / a;
     let attackersDead = r.size;
-    if (b.units < 0) {
-      const survivors = -b.units; // K6.3
-      attackersDead = Math.max(0, r.size - survivors); // K6.5
+    if (r.size > need) {
+      const survivors = snap(r.size - need);
+      attackersDead = r.size - survivors; // K6.5
       this.capture(b, r.owner);
       b.units = survivors;
+    } else {
+      b.units = Math.max(0, snap(b.units - (r.size * a) / d));
     }
     this.addPoints(defender, pts.enemyKilled * attackersDead);
     this.addPoints(r.owner, pts.ownUnitLost * attackersDead);

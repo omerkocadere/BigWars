@@ -55,11 +55,12 @@ export function addBuildingArt(
   y: number,
   color: number,
   scale = 1,
+  level = 1,
 ): [Phaser.GameObjects.Image, Phaser.GameObjects.Image] {
-  const o = buildingOrigin(type);
-  const art = scene.add.image(x, y, ATLAS, buildingFrame(type, 'art')).setOrigin(o.x, o.y).setScale(ART_SCALE * scale);
+  const o = buildingOrigin(type, level);
+  const art = scene.add.image(x, y, ATLAS, buildingFrame(type, 'art', level)).setOrigin(o.x, o.y).setScale(ART_SCALE * scale);
   const paint = scene.add
-    .image(x, y, ATLAS, buildingFrame(type, 'paint'))
+    .image(x, y, ATLAS, buildingFrame(type, 'paint', level))
     .setOrigin(o.x, o.y)
     .setScale(ART_SCALE * scale)
     .setTint(color);

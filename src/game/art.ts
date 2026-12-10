@@ -1,6 +1,6 @@
 import type * as Phaser from 'phaser';
-import type { BuildingType } from '../core/types.ts';
-import { BUILDING_BOX, drawBuilding, type Layer } from '../render/buildings.ts';
+import { BUILDING_TYPES, type BuildingType } from '../core/types.ts';
+import { ART_LEVELS, DRAW_BOX, drawBuilding, type Layer } from '../render/buildings.ts';
 import { drawWarrior, TIER_COUNT, WARRIOR } from '../render/medieval.ts';
 import { drawDigits, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont } from '../render/sprites.ts';
 import { drawArrow, drawBead, drawPanel, drawPanelRing, drawPill, drawRoundButton, drawSpark, drawStar, drawSun, PANEL, PILL, ROUND } from '../render/ui-art.ts';
@@ -18,14 +18,15 @@ export const DIGIT_FONT = 'game-digits';
 export const UNIT_FRAMES = Array.from({ length: TIER_COUNT }, (_, t) =>
   Array.from({ length: WARRIOR.frames }, (_, f) => `w${t}-${f}`),
 );
-/** Binanın atlas karesi: `art` kendi renginde, `paint` sahibin rengine boyanır. */
-export const buildingFrame = (type: BuildingType, layer: Layer) => `b-${type}-${layer}`;
+/** Binanın atlas karesi: `art` kendi renginde, `paint` sahibin rengine boyanır. Her seviyenin kendi çizimi var. */
+export const buildingFrame = (type: BuildingType, layer: Layer, level = 1) => `b-${type}${artLevel(type, level)}-${layer}`;
+const artLevel = (type: BuildingType, level: number) => Math.min(ART_LEVELS[type], Math.max(1, level));
+/** Kırpılmış bina karelerinde merkezin yeri (Phaser origin); atlas çizilirken dolar. */
+const ORIGINS = new Map<string, { x: number; y: number }>();
 /** Bina resminin merkezi karede nerede (Phaser origin). */
-export function buildingOrigin(type: BuildingType): { x: number; y: number } {
-  const b = BUILDING_BOX[type];
-  return { x: (BOX_PAD - b.x) / (b.w + 2 * BOX_PAD), y: (BOX_PAD - b.y) / (b.h + 2 * BOX_PAD) };
+export function buildingOrigin(type: BuildingType, level = 1): { x: number; y: number } {
+  return ORIGINS.get(`${type}${artLevel(type, level)}`) ?? { x: 0.5, y: 0.5 };
 }
-const BOX_PAD = 2;
 /** Sık değişen sayılar (bina askeri, toplamlar, saat) bu yazı tipiyle yazılır; Text her değişimde dokuyu yeniden çizer. */
 const FONT_CHARS = '0123456789:%';
 
@@ -46,8 +47,8 @@ export const SHAPE = {
   ringWidth: 4,
   /** Seviye noktası yarıçapı. */
   pip: 4,
-  /** Menzil dairesi dokusunun yarıçapı (ekranda menzile ölçeklenir). */
-  range: 126,
+  /** Menzil halkası dokusunun yarıçapı (ekranda menzile küçültülür; çizgiler keskin kalsın diye büyük). */
+  range: 200,
   /** Parıltı yarıçapı. */
   spark: 6,
   /** Seviye yıldızının dış yarıçapı. */
@@ -80,7 +81,7 @@ export type Frame =
   | 'star'
   | 'bead';
 
-const W = 1024;
+const W = 2048;
 const H = 1024;
 
 export function buildAtlas(scene: Phaser.Scene): void {
@@ -89,6 +90,80 @@ export function buildAtlas(scene: Phaser.Scene): void {
   if (!tex) throw new Error('Oyun atlası oluşturulamadı');
   const ctx = tex.context;
   const pack = new Shelf(W);
+
+  // Menzil: çok soluk dolgu, koyu ince kontur ve üstünde kesik çizgili halka. Beyaz kısımlar
+  // sahibin rengini alır, kontur koyu kalır (çimende de görünsün). Tek doku, her menzile ölçeklenir.
+  const rsize = SHAPE.range * 2 + 10;
+  const rp = pack.place(rsize, rsize);
+  const rx = rp.x + rsize / 2;
+  const ry = rp.y + rsize / 2;
+  const R = SHAPE.range;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath();
+  ctx.arc(rx, ry, R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath();
+  ctx.arc(rx, ry, R - 7, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(16,20,12,0.4)';
+  ctx.beginPath();
+  ctx.arc(rx, ry, R, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#ffffff';
+  ctx.setLineDash([16, 10]);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(rx, ry, R, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  tex.add('range', 0, rp.x, rp.y, rsize, rsize);
+
+  // Binalar: her tür ve seviye için iki katman, 2 kat çözünürlük. Geniş kutuda çizilir, boş
+  // kenarları kırpılır (iki katmanın birleşik sınırına göre; aynı merkezi paylaşsınlar). Raflar
+  // dolu olsun diye boydan kısaya yerleştirilir.
+  const bw = DRAW_BOX.w * HD;
+  const bh = DRAW_BOX.h * HD;
+  const scratch = document.createElement('canvas');
+  scratch.width = bw * 2;
+  scratch.height = bh;
+  const sc = scratch.getContext('2d', { willReadFrequently: true });
+  if (!sc) throw new Error('Bina çizim tuvali oluşturulamadı');
+  const pieces: Array<{ type: BuildingType; level: number; image: HTMLCanvasElement; w: number; h: number }> = [];
+  for (const type of BUILDING_TYPES) {
+    for (let level = 1; level <= ART_LEVELS[type]; level++) {
+      sc.clearRect(0, 0, bw * 2, bh);
+      (['art', 'paint'] as const).forEach((layer, i) => {
+        sc.save();
+        sc.translate(i * bw - DRAW_BOX.x * HD, -DRAW_BOX.y * HD);
+        sc.scale(HD, HD);
+        drawBuilding(sc, type, level, layer);
+        sc.restore();
+      });
+      const box = trimBox(sc, bw, bh);
+      const image = document.createElement('canvas');
+      image.width = box.w * 2;
+      image.height = box.h;
+      const ic = image.getContext('2d');
+      if (!ic) throw new Error('Bina çizim tuvali oluşturulamadı');
+      ic.drawImage(scratch, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+      ic.drawImage(scratch, bw + box.x, box.y, box.w, box.h, box.w, 0, box.w, box.h);
+      pieces.push({ type, level, image, w: box.w, h: box.h });
+      ORIGINS.set(`${type}${level}`, { x: (-DRAW_BOX.x * HD - box.x) / box.w, y: (-DRAW_BOX.y * HD - box.y) / box.h });
+    }
+  }
+  pieces.sort((a, b) => b.h - a.h);
+  for (const piece of pieces) {
+    const p = pack.place(piece.w * 2 + 2, piece.h);
+    ctx.drawImage(piece.image, 0, 0, piece.w, piece.h, p.x, p.y, piece.w, piece.h);
+    ctx.drawImage(piece.image, piece.w, 0, piece.w, piece.h, p.x + piece.w + 2, p.y, piece.w, piece.h);
+    tex.add(buildingFrame(piece.type, 'art', piece.level), 0, p.x, p.y, piece.w, piece.h);
+    tex.add(buildingFrame(piece.type, 'paint', piece.level), 0, p.x + piece.w + 2, p.y, piece.w, piece.h);
+  }
 
   // Askerler: 2 kat çözünürlük; Blitter ölçeklemez, bu yüzden WorldView onu yarım ölçekli
   // bir kabın içine koyar.
@@ -105,25 +180,6 @@ export function buildAtlas(scene: Phaser.Scene): void {
       tex.add(name, 0, p.x, p.y, uw, uh);
     }),
   );
-
-  // Binalar: iki katman, 2 kat çözünürlük.
-  for (const type of ['village', 'tower', 'forge'] as const) {
-    const box = BUILDING_BOX[type];
-    const w = (box.w + 2 * BOX_PAD) * HD;
-    const h = (box.h + 2 * BOX_PAD) * HD;
-    for (const layer of ['art', 'paint'] as const) {
-      const p = pack.place(w, h);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(p.x, p.y, w, h);
-      ctx.clip();
-      ctx.translate(p.x + (BOX_PAD - box.x) * HD, p.y + (BOX_PAD - box.y) * HD);
-      ctx.scale(HD, HD);
-      drawBuilding(ctx, type, layer);
-      ctx.restore();
-      tex.add(buildingFrame(type, layer), 0, p.x, p.y, w, h);
-    }
-  }
 
   const digits = pack.place(GLYPH_W * HD * FONT_CHARS.length, GLYPH_H * HD);
   drawDigits(ctx, digits.x, digits.y, FONT_CHARS, HD);
@@ -217,21 +273,37 @@ export function buildAtlas(scene: Phaser.Scene): void {
   ctx.fillRect(px.x, px.y, 8, 8);
   tex.add('pixel', 0, px.x + 2, px.y + 2, 4, 4);
 
-  // Menzil: soluk dolgu + kenar çizgisi. Tek doku, her menzile ölçeklenir.
-  const rsize = SHAPE.range * 2 + 4;
-  const rp = pack.place(rsize, rsize);
-  const rc = rsize / 2;
-  ctx.fillStyle = 'rgba(255,255,255,0.2)';
-  ctx.beginPath();
-  ctx.arc(rp.x + rc, rp.y + rc, SHAPE.range, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  tex.add('range', 0, rp.x, rp.y, rsize, rsize);
-
+  if (import.meta.env.DEV) (window as unknown as { __atlasUsed?: number }).__atlasUsed = pack.used;
   tex.refresh();
   registerDigitFont(scene, DIGIT_FONT, ATLAS, digits.x, digits.y, FONT_CHARS, HD);
+}
+
+/**
+ * İki yan yana katmanın (her biri `w`×`h`) birleşik dolu alanı, bir piksel pay ile. Aynı kutu
+ * iki katmana da uygulanır.
+ */
+function trimBox(c: CanvasRenderingContext2D, w: number, h: number): { x: number; y: number; w: number; h: number } {
+  const data = c.getImageData(0, 0, w * 2, h).data;
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w * 2; x++) {
+      if (data[(y * w * 2 + x) * 4 + 3] === 0) continue;
+      const lx = x % w;
+      if (lx < x0) x0 = lx;
+      if (lx > x1) x1 = lx;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) return { x: 0, y: 0, w: 1, h: 1 };
+  x0 = Math.max(0, x0 - 1);
+  y0 = Math.max(0, y0 - 1);
+  x1 = Math.min(w - 1, x1 + 1);
+  y1 = Math.min(h - 1, y1 + 1);
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
 /** Basit raf yerleştirici: kareleri soldan sağa, dolunca alt rafa dizer. */
@@ -243,6 +315,11 @@ class Shelf {
 
   constructor(width: number) {
     this.width = width;
+  }
+
+  /** Kullanılan yükseklik (ölçüm için). */
+  get used(): number {
+    return this.y + this.rowH;
   }
 
   place(w: number, h: number): { x: number; y: number } {
