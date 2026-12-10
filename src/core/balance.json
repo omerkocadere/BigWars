@@ -2,7 +2,7 @@
   "$comment": "BigWars denge dosyası. Kurallar: docs/kurallar.md. Süreler saniye, mesafeler harita birimi (harita 1280x720). Dizilerde indeks 0 = 1. seviye (moralde 0 = 0 güneş).",
   "ticksPerSecond": 20,
   "unit": {
-    "speed": 60,
+    "speed": 45,
     "rowSize": 8,
     "rowSpacing": 20
   },

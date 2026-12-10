@@ -6,7 +6,7 @@ import { archerY, labelAt, smokeAt } from '../render/buildings.ts';
 import { tierFor, WARRIOR } from '../render/medieval.ts';
 import { PILL } from '../render/ui-art.ts';
 import { UnitBlitter } from '../render/UnitBlitter.ts';
-import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin, DIGIT_FONT, DIGIT_SIZE, HD, SHAPE, UNIT_FRAMES } from './art.ts';
+import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin, DIGIT_FONT, DIGIT_SIZE, HD, SHAPE, unitFrames } from './art.ts';
 import { DEPTH } from './layout.ts';
 import { COLOR, type PlayerColors } from './palette.ts';
 import { SpritePool } from './SpritePool.ts';
@@ -30,9 +30,10 @@ const WALK_RATE = 0.008; // yürüme karesi / ms
 const SHOT = { baseMs: 120, msPerUnit: 1.1, arc: 22 } as const;
 /**
  * Binaya giriş ve çıkış: kapıya bu kadar kala sıra yanal olarak daralır (giriş, çıkış), askerler
- * tek sıra olur (aralık), kapıda bu mesafede sönerek içeri girer.
+ * tek sıra olur (aralık), kapıda bu mesafede yumuşakça sönerek içeri girer (yolun ucundan
+ * `inset` kadar içeride tamamen kaybolur). Uzun mesafeler geçişi yavaş ve akıcı yapar.
  */
-const DOOR = { squeezeIn: 34, squeezeOut: 22, gap: 3.2, fade: 7 } as const;
+const DOOR = { squeezeIn: 52, squeezeOut: 40, gap: 3.4, fade: 13, inset: 5 } as const;
 /** Vurulan askerin düştüğü yerde kalkan toz (ms). */
 const HIT_MS = 320;
 /** Binaya giren ya da vurulup oku beklenen sıra en çok bu kadar çizilir (ms). */
@@ -133,7 +134,8 @@ export class WorldView {
   private readonly blitter: UnitBlitter;
   private readonly bobs: Phaser.GameObjects.Bob[] = [];
   /** Asker kareleri [aşama][yürüme karesi]. */
-  private readonly frames: Phaser.Textures.Frame[][];
+  /** [oyuncu][aşama][kare] */
+  private readonly frames: Phaser.Textures.Frame[][][];
   /** Oyuncu başına bu karedeki asker aşaması (demirhane sayısı). */
   private readonly tiers: number[];
   private readonly sample: PathSample = { x: 0, y: 0, dx: 0, dy: 0 };
@@ -163,7 +165,9 @@ export class WorldView {
     // Askerler 2 kat çözünürlükte çizilir; Blitter ölçeklenmediği için yarım ölçekli kabın içinde.
     this.blitter = new UnitBlitter(scene, 0, 0, ATLAS);
     add.container(0, 0, [this.blitter]).setScale(ART_SCALE).setDepth(DEPTH.units);
-    this.frames = UNIT_FRAMES.map((tier) => tier.map((name) => scene.textures.getFrame(ATLAS, name)));
+    this.frames = world.players.map((_, id) =>
+      id === 0 ? [] : unitFrames(colors.of(id)).map((tier) => tier.map((name) => scene.textures.getFrame(ATLAS, name))),
+    );
     this.tiers = world.players.map(() => 0);
     this.sprites = world.buildings.map((b) => ({
       range: add.image(b.x, b.y, ATLAS, 'range').setDepth(DEPTH.ranges).setAlpha(RANGE.alpha),
@@ -362,7 +366,7 @@ export class WorldView {
       const doomed = this.doomed.get(tr.row.id) ?? 0;
       const age = now - tr.t;
       const d = tr.dist + (this.world.speedPerTick(tr.row.owner) * age) / this.tickMs;
-      const inside = d > tr.row.path.length + (tr.size + doomed) * DOOR.gap + DOOR.fade;
+      const inside = d > tr.row.path.length + (tr.size + doomed) * DOOR.gap + DOOR.inset;
       if (age > TRAIL_MAX_MS || (doomed === 0 && (tr.size === 0 || inside))) return false;
       used = this.drawRow(tr.row, d, tr.size, now, used);
       return true;
@@ -390,8 +394,7 @@ export class WorldView {
     const py = p.dx;
     // Kapıya yaklaşırken ve kapıdan çıkarken sıra daralır, askerler tek sıra olur.
     const spread = Math.min(smooth(d / DOOR.squeezeOut), smooth((len - d) / DOOR.squeezeIn));
-    const tint = this.colors.of(row.owner);
-    const frames = this.frames[this.tiers[row.owner]];
+    const frames = this.frames[row.owner][this.tiers[row.owner]];
     const flip = p.dx < 0;
     // Çevrilen karede ayaklar öbür yana düşer; ayak hep yolun üstünde kalsın.
     const footX = (flip ? WARRIOR.w - WARRIOR.footX : WARRIOR.footX) * HD;
@@ -410,7 +413,7 @@ export class WorldView {
       const rank = Math.max(0, Math.round(2 * Math.abs(pos)) - (pos > 0 ? 1 : 0));
       const along = -rank * DOOR.gap * (1 - spread);
       const u = d + along; // askerin kendi yeri
-      const fade = clamp01(u / DOOR.fade) * clamp01((len + 2 - u) / DOOR.fade);
+      const fade = smooth(clamp01(u / DOOR.fade)) * smooth(clamp01((len + DOOR.inset - u) / DOOR.fade));
       const off = pos * LANE * spread;
       const x = cx + px * off + p.dx * along;
       const y = cy + py * off + p.dy * along;
@@ -420,7 +423,6 @@ export class WorldView {
       const bob = this.bobs[used++];
       bob.x = x * HD - footX;
       bob.y = (y + 1 - WARRIOR.footY) * HD;
-      bob.tint = tint;
       bob.flipX = flip;
       bob.alpha = fade;
       bob.setFrame(frames[Math.trunc(now * WALK_RATE + k * 0.37 + row.id * 0.61) & 3]);

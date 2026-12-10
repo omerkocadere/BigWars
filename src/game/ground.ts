@@ -7,14 +7,14 @@ import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin } from './art.ts';
 import { DEPTH, RENDER_SCALE, VIEW } from './layout.ts';
 
 const GROUND = 'ground';
-/** Arayüzün altı: süs konmaz (güneşler, üst çubuk, yüzde düğmeleri, alt köşe yazıları). */
+/** Arayüzün altı: süs konmaz (köşe kartları, üst çubuk, yüzde düğmeleri). */
 const HUD_AREAS: readonly GroundRect[] = [
-  [0, 0, 300, 95],
-  [380, 0, 520, 80],
-  [960, 0, 320, 95],
-  [1195, 200, 85, 370],
-  [0, 680, 380, 40],
-  [930, 655, 350, 65],
+  [0, 0, 345, 80], // sol üst kart ve duraklat
+  [375, 0, 530, 68], // asker çubuğu ve saat
+  [995, 0, 285, 80], // sağ üst kart
+  [1200, 210, 80, 300], // yüzde düğmeleri
+  [0, 640, 285, 80], // sol alt kart
+  [995, 640, 285, 80], // sağ alt kart
 ];
 /** Zemin dokusu tek; başka bir harita açılınca aynı tuvale yeniden çizilir (bellek az). */
 let drawnFor = '';

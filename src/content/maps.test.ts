@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../core/world.ts';
 import type { MapData } from '../core/types.ts';
 import { MAPS } from './maps/index.ts';
-import { MODES, MODE_IDS } from './modes.ts';
+import { mapFor, MODES, MODE_IDS } from './modes.ts';
 
 /**
  * Harita adaleti: her oyuncunun yeri simetriyle bir diğerine dönüşür ve dönüşen yerden
@@ -73,6 +73,29 @@ function shapeGap(world: World, to: number[], f: Transform): number {
   return worst;
 }
 
+describe('harita seçimi', () => {
+  it('tohumdan seçilir (çevrimiçinde herkes aynı haritayı açar), adla sabitlenebilir', () => {
+    const duel = MODES.duel;
+    expect(new Set([0, 1, 2, 3].map((s) => mapFor(duel, s).name))).toEqual(new Set(['duel-01', 'duel-02']));
+    expect(mapFor(duel, 12345).name).toBe(mapFor(duel, 12345).name);
+    expect(mapFor(duel, 0, 'duel-02').name).toBe('duel-02');
+    expect(mapFor(duel, 0, 'quad-02').players).toBe(2); // başka türün haritası verilmez
+    expect(mapFor(MODES.ffa3, 7).name).toBe('trio-01');
+  });
+
+  it('köşelerdeki kartların ve sağdaki düğmelerin altında bina yok', () => {
+    for (const map of Object.values(MAPS)) {
+      for (const b of map.buildings) {
+        const corner = b.x < 300 || b.x > 980;
+        if (corner) expect(b.y, `${map.name} ${b.x},${b.y}`).toBeGreaterThanOrEqual(130);
+        if (corner) expect(b.y, `${map.name} ${b.x},${b.y}`).toBeLessThanOrEqual(600);
+        expect(b.y, `${map.name} ${b.x},${b.y}`).toBeGreaterThanOrEqual(110);
+        if (b.y > 200 && b.y < 520) expect(b.x, `${map.name} ${b.x},${b.y}`).toBeLessThanOrEqual(1170);
+      }
+    }
+  });
+});
+
 describe('haritalar', () => {
   it.each(Object.values(MAPS))('$name geçerli, binalar arası en az 120, kenardan en az 40', (map) => {
     expect(() => new World(map)).not.toThrow();
@@ -83,14 +106,14 @@ describe('haritalar', () => {
     for (let p = 1; p <= map.players; p++) expect(map.buildings.filter((b) => b.owner === p)).toHaveLength(1);
   });
 
-  it('duel-01: sol-sağ ayna, yollar birebir', () => {
-    const map = MAPS['duel-01'];
+  it.each(['duel-01', 'duel-02'])('%s: sol-sağ ayna, yollar birebir', (name) => {
+    const map = MAPS[name];
     const to = mapping(map, (x, y) => [map.width - x, y], (o) => (o === 0 ? 0 : 3 - o));
     expect(routesMatch(new World(map), to, 0)).toBe(0);
   });
 
-  it('quad-01: iki ayna, yollar birebir', () => {
-    const map = MAPS['quad-01'];
+  it.each(['quad-01', 'quad-02'])('%s: iki ayna, yollar birebir', (name) => {
+    const map = MAPS[name];
     // Köşeler: 1 sol alt, 2 sağ üst, 3 sol üst, 4 sağ alt.
     const mx = [0, 4, 3, 2, 1];
     const my = [0, 3, 4, 1, 2];
@@ -117,11 +140,15 @@ describe('haritalar', () => {
     expect(shapeGap(world, to, rot)).toBeLessThan(3);
   });
 
-  it('her maç türünün takım listesi haritasının oyuncu sayısına uyuyor', () => {
+  it('her maç türünün takım listesi bütün haritalarının oyuncu sayısına uyuyor', () => {
     for (const id of MODE_IDS) {
       const mode = MODES[id];
-      expect(mode.teams).toHaveLength(mode.map.players);
-      expect(() => new World(mode.map, undefined, { teams: mode.teams })).not.toThrow();
+      expect(mode.maps[0]).toBe(mode.map);
+      for (const map of mode.maps) {
+        expect(mode.teams).toHaveLength(map.players);
+        expect(map.title, map.name).toBeTruthy();
+        expect(() => new World(map, undefined, { teams: mode.teams })).not.toThrow();
+      }
     }
     expect(new World(MODES.team2v2.map, undefined, { teams: MODES.team2v2.teams }).teamGame).toBe(true);
   });

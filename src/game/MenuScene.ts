@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import type { PresetName } from '../ai/SimpleBot.ts';
 import { isModeId, MODE_IDS, MODES, type ModeId } from '../content/modes.ts';
 import type { BuildingType } from '../core/types.ts';
-import { ART_SCALE, ATLAS, buildAtlas, UNIT_FRAMES } from './art.ts';
+import { ART_SCALE, ATLAS, buildAtlas, unitFrames } from './art.ts';
 import type { GameConfig } from './config.ts';
 import { addBuildingArt, addGround } from './ground.ts';
 import { showGuide } from './Guide.ts';
@@ -136,14 +136,12 @@ export class MenuScene extends Phaser.Scene {
     const big = ART_SCALE * 1.5;
     for (let k = 0; k < 6; k++) {
       this.add
-        .image(192 + k * 12, 446 + k * 21, ATLAS, UNIT_FRAMES[2][k % 4])
+        .image(192 + k * 12, 446 + k * 21, ATLAS, unitFrames(COLOR.you)[2][k % 4])
         .setScale(big)
-        .setTint(COLOR.you)
         .setDepth(DEPTH.units);
       this.add
-        .image(1088 - k * 12, 446 + k * 21, ATLAS, UNIT_FRAMES[3][(k + 2) % 4])
+        .image(1088 - k * 12, 446 + k * 21, ATLAS, unitFrames(COLOR.enemies[0])[3][(k + 2) % 4])
         .setScale(big)
-        .setTint(COLOR.enemies[0])
         .setFlipX(true)
         .setDepth(DEPTH.units);
     }

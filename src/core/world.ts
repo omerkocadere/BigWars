@@ -395,7 +395,9 @@ export class World {
     const defender = b.owner;
     // K6.2: her saldıran a/d savunan öldürür. Savunanların hepsini öldürmek için gereken saldıran
     // sayısı savunan × d / a; sıra bundan büyükse bina düşer, artan saldıranlar içeri girer (K6.3).
-    const need = (b.units * d) / a;
+    // Gereken sayı 1e-6'ya yuvarlanır: birkaç sıranın kesirli kayıpları toplanınca tam eşitlik
+    // (ör. 21'e 21) kayan nokta gürültüsüyle saldırana geçmesin; eşitlikte bina sahibinde kalır.
+    const need = snap((b.units * d) / a);
     let attackersDead = r.size;
     if (r.size > need) {
       const survivors = snap(r.size - need);

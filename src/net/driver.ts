@@ -1,6 +1,6 @@
 import type { Bot } from '../ai/bot.ts';
 import { PRESETS, simpleBot } from '../ai/SimpleBot.ts';
-import { MODES } from '../content/modes.ts';
+import { mapFor, MODES } from '../content/modes.ts';
 import { stateHash } from '../core/hash.ts';
 import { mulberry32 } from '../core/rng.ts';
 import type { Rules } from '../core/rules.ts';
@@ -33,7 +33,7 @@ export class MatchDriver {
   constructor(start: StartInfo, rules?: Rules) {
     this.start = start;
     const mode = MODES[start.mode];
-    this.world = new World(mode.map, rules, { recordEvents: true, teams: mode.teams, seed: start.seed });
+    this.world = new World(mapFor(mode, start.seed), rules, { recordEvents: true, teams: mode.teams, seed: start.seed });
     start.seats.forEach((seat, i) => {
       if (seat.kind !== 'human') this.addBot(i + 1);
     });

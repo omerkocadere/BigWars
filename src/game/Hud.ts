@@ -414,6 +414,23 @@ export class Hud {
     this.scene.tweens.add({ targets: t, y: y - 26, alpha: 0, delay: 600, duration: 700, onComplete: () => t.destroy() });
   }
 
+  /** Maç başında haritanın adı: ortada belirir, biraz durur, söner. */
+  banner(text: string): void {
+    const t = this.scene.add
+      .text(VIEW.w / 2, VIEW.h / 2 - 40, text, textStyle(44, CSS.sunText))
+      .setOrigin(0.5)
+      .setDepth(DEPTH.overlay)
+      .setAlpha(0);
+    this.scene.tweens.chain({
+      targets: t,
+      tweens: [
+        { alpha: 1, duration: 300 },
+        { alpha: 0, y: t.y - 20, delay: 1300, duration: 500 },
+      ],
+      onComplete: () => t.destroy(),
+    });
+  }
+
   /** Yazı değiştiyse yazar ve `true` döner. */
   private setText(t: Phaser.GameObjects.Text | Phaser.GameObjects.BitmapText, s: string): boolean {
     if (t.text === s) return false;

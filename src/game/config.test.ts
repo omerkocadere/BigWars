@@ -6,8 +6,9 @@ import { COLOR, PlayerColors } from './palette.ts';
 
 describe('maç ayarları', () => {
   it('adres çubuğundaki geçerli değerleri okuyor', () => {
-    expect(readGameConfig('?bot=saldirgan&think=10&seed=5&mode=ffa4')).toEqual({
+    expect(readGameConfig('?bot=saldirgan&think=10&seed=5&mode=ffa4&map=quad-02')).toEqual({
       mode: 'ffa4',
+      map: 'quad-02',
       bot: 'saldirgan',
       thinkEvery: 10,
       seed: 5,

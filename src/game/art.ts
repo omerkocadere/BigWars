@@ -2,6 +2,7 @@ import type * as Phaser from 'phaser';
 import { BUILDING_TYPES, type BuildingType } from '../core/types.ts';
 import { ART_LEVELS, DRAW_BOX, drawBuilding, type Layer } from '../render/buildings.ts';
 import { drawWarrior, TIER_COUNT, WARRIOR } from '../render/medieval.ts';
+import { toCss, UNIT_COLORS } from './palette.ts';
 import { drawDigits, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont } from '../render/sprites.ts';
 import { drawArrow, drawBead, drawPanel, drawPanelRing, drawPill, drawRoundButton, drawSpark, drawStar, drawSun, PANEL, PILL, ROUND } from '../render/ui-art.ts';
 
@@ -14,10 +15,14 @@ import { drawArrow, drawBead, drawPanel, drawPanelRing, drawPill, drawRoundButto
  */
 export const ATLAS = 'game-atlas';
 export const DIGIT_FONT = 'game-digits';
-/** Asker kareleri: [aşama][yürüme karesi]; 2 kat çözünürlükte (ekranda ART_SCALE ile). */
-export const UNIT_FRAMES = Array.from({ length: TIER_COUNT }, (_, t) =>
-  Array.from({ length: WARRIOR.frames }, (_, f) => `w${t}-${f}`),
-);
+/**
+ * Asker kareleri: [aşama][yürüme karesi], oyuncu rengine göre. Askerler boyanmaz (tint): giysi
+ * takım renginde, silah ve zırh aşamanın malzemesinde çizilir. 2 kat çözünürlükte (ekranda
+ * ART_SCALE ile).
+ */
+export function unitFrames(color: number): string[][] {
+  return Array.from({ length: TIER_COUNT }, (_, t) => Array.from({ length: WARRIOR.frames }, (_, f) => `w${color.toString(16)}-${t}-${f}`));
+}
 /** Binanın atlas karesi: `art` kendi renginde, `paint` sahibin rengine boyanır. Her seviyenin kendi çizimi var. */
 export const buildingFrame = (type: BuildingType, layer: Layer, level = 1) => `b-${type}${artLevel(type, level)}-${layer}`;
 const artLevel = (type: BuildingType, level: number) => Math.min(ART_LEVELS[type], Math.max(1, level));
@@ -82,7 +87,7 @@ export type Frame =
   | 'bead';
 
 const W = 2048;
-const H = 1024;
+const H = 2048;
 
 export function buildAtlas(scene: Phaser.Scene): void {
   if (scene.textures.exists(ATLAS)) return;
@@ -165,21 +170,24 @@ export function buildAtlas(scene: Phaser.Scene): void {
     tex.add(buildingFrame(piece.type, 'paint', piece.level), 0, p.x + piece.w + 2, p.y, piece.w, piece.h);
   }
 
-  // Askerler: 2 kat çözünürlük; Blitter ölçeklemez, bu yüzden WorldView onu yarım ölçekli
-  // bir kabın içine koyar.
+  // Askerler: her oyuncu rengi için ayrı kareler, 2 kat çözünürlük; Blitter ölçeklemez, bu
+  // yüzden WorldView onu yarım ölçekli bir kabın içine koyar.
   const uw = WARRIOR.w * HD;
   const uh = WARRIOR.h * HD;
-  UNIT_FRAMES.forEach((frames, tier) =>
-    frames.forEach((name, f) => {
-      const p = pack.place(uw, uh);
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.scale(HD, HD);
-      drawWarrior(ctx, tier, f);
-      ctx.restore();
-      tex.add(name, 0, p.x, p.y, uw, uh);
-    }),
-  );
+  for (const color of UNIT_COLORS) {
+    const team = { main: toCss(color), shade: toCss(darken(color, 0.7)) };
+    unitFrames(color).forEach((frames, tier) =>
+      frames.forEach((name, f) => {
+        const p = pack.place(uw, uh);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(HD, HD);
+        drawWarrior(ctx, tier, f, team);
+        ctx.restore();
+        tex.add(name, 0, p.x, p.y, uw, uh);
+      }),
+    );
+  }
 
   const digits = pack.place(GLYPH_W * HD * FONT_CHARS.length, GLYPH_H * HD);
   drawDigits(ctx, digits.x, digits.y, FONT_CHARS, HD);
@@ -304,6 +312,11 @@ function trimBox(c: CanvasRenderingContext2D, w: number, h: number): { x: number
   x1 = Math.min(w - 1, x1 + 1);
   y1 = Math.min(h - 1, y1 + 1);
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+/** Rengi `k` oranına koyulaştırır. */
+function darken(color: number, k: number): number {
+  return (Math.round(((color >> 16) & 0xff) * k) << 16) | (Math.round(((color >> 8) & 0xff) * k) << 8) | Math.round((color & 0xff) * k);
 }
 
 /** Basit raf yerleştirici: kareleri soldan sağa, dolunca alt rafa dizer. */

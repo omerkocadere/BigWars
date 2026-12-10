@@ -20,6 +20,9 @@ export const COLOR = {
   panel: 0x46526a,
 } as const;
 
+/** Askerlerin alabileceği bütün renkler; asker kareleri her biri için ayrı çizilir. */
+export const UNIT_COLORS: readonly number[] = [...new Set([COLOR.you, COLOR.ally, ...COLOR.enemies, ...COLOR.teamEnemies])];
+
 export const CSS = {
   you: '#3d7be0',
   enemy: '#e8892b',

@@ -1,5 +1,6 @@
 {
   "name": "quad-01",
+  "title": "Dört Köşe",
   "width": 1280,
   "height": 720,
   "players": 4,
@@ -7,162 +8,162 @@
     {
       "type": "village",
       "level": 2,
-      "owner": 1,
+      "owner": 3,
       "units": 40,
-      "x": 110,
-      "y": 610
+      "x": 140,
+      "y": 172
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 330,
+      "y": 135
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 155,
+      "y": 298
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 335,
+      "y": 290
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 500,
+      "y": 150
     },
     {
       "type": "village",
       "level": 2,
       "owner": 2,
       "units": 40,
-      "x": 1170,
-      "y": 110
+      "x": 1140,
+      "y": 172
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 950,
+      "y": 135
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 1125,
+      "y": 298
     },
     {
       "type": "village",
       "level": 2,
-      "owner": 3,
+      "owner": 0,
+      "units": 20,
+      "x": 945,
+      "y": 290
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 780,
+      "y": 150
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 1,
       "units": 40,
-      "x": 110,
-      "y": 110
+      "x": 140,
+      "y": 548
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 330,
+      "y": 585
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 155,
+      "y": 422
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 335,
+      "y": 430
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 500,
+      "y": 570
     },
     {
       "type": "village",
       "level": 2,
       "owner": 4,
       "units": 40,
-      "x": 1170,
-      "y": 610
+      "x": 1140,
+      "y": 548
     },
     {
       "type": "village",
       "level": 1,
       "owner": 0,
       "units": 10,
-      "x": 300,
-      "y": 90
+      "x": 950,
+      "y": 585
     },
     {
       "type": "village",
       "level": 1,
       "owner": 0,
       "units": 10,
-      "x": 110,
-      "y": 260
+      "x": 1125,
+      "y": 422
     },
     {
       "type": "village",
       "level": 2,
       "owner": 0,
       "units": 20,
-      "x": 320,
-      "y": 250
+      "x": 945,
+      "y": 430
     },
     {
       "type": "forge",
       "level": 1,
       "owner": 0,
       "units": 20,
-      "x": 470,
-      "y": 120
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 980,
-      "y": 90
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 1170,
-      "y": 260
-    },
-    {
-      "type": "village",
-      "level": 2,
-      "owner": 0,
-      "units": 20,
-      "x": 960,
-      "y": 250
-    },
-    {
-      "type": "forge",
-      "level": 1,
-      "owner": 0,
-      "units": 20,
-      "x": 810,
-      "y": 120
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 300,
-      "y": 630
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 110,
-      "y": 460
-    },
-    {
-      "type": "village",
-      "level": 2,
-      "owner": 0,
-      "units": 20,
-      "x": 320,
-      "y": 470
-    },
-    {
-      "type": "forge",
-      "level": 1,
-      "owner": 0,
-      "units": 20,
-      "x": 470,
-      "y": 600
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 980,
-      "y": 630
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 1170,
-      "y": 460
-    },
-    {
-      "type": "village",
-      "level": 2,
-      "owner": 0,
-      "units": 20,
-      "x": 960,
-      "y": 470
-    },
-    {
-      "type": "forge",
-      "level": 1,
-      "owner": 0,
-      "units": 20,
-      "x": 810,
-      "y": 600
+      "x": 780,
+      "y": 570
     },
     {
       "type": "tower",
@@ -170,7 +171,7 @@
       "owner": 0,
       "units": 15,
       "x": 640,
-      "y": 250
+      "y": 245
     },
     {
       "type": "tower",
@@ -178,14 +179,14 @@
       "owner": 0,
       "units": 15,
       "x": 640,
-      "y": 470
+      "y": 475
     },
     {
       "type": "village",
       "level": 3,
       "owner": 0,
       "units": 30,
-      "x": 500,
+      "x": 490,
       "y": 360
     },
     {
@@ -193,7 +194,7 @@
       "level": 3,
       "owner": 0,
       "units": 30,
-      "x": 780,
+      "x": 790,
       "y": 360
     }
   ]

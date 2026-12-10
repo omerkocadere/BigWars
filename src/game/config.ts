@@ -1,10 +1,12 @@
 import { isPresetName, type PresetName } from '../ai/SimpleBot.ts';
 import { isModeId, type ModeId } from '../content/modes.ts';
 
-/** Maç ayarları. Adres çubuğundan değiştirilebilir: ?mode=ffa4&bot=zor&think=5&seed=5&demo&play */
+/** Maç ayarları. Adres çubuğundan değiştirilebilir: ?mode=ffa4&map=quad-02&bot=zor&think=5&seed=5&demo&play */
 export interface GameConfig {
   /** Maç türü (K12.1): duel, ffa3, ffa4, team2v2. */
   readonly mode: ModeId;
+  /** Haritayı sabitler (yalnız o türün haritasıysa); verilmezse tohumdan seçilir. */
+  readonly map: string | undefined;
   readonly bot: PresetName;
   /** Botlara kaç adımda bir sorulduğu; asıl tepki süresini zorluk belirler (reactTicks). */
   readonly thinkEvery: number;
@@ -27,6 +29,7 @@ export function readGameConfig(search: string): GameConfig {
   const demo = q.get('demo');
   return {
     mode: isModeId(mode) ? mode : 'duel',
+    map: q.get('map') ?? undefined,
     bot: isPresetName(bot) ? bot : 'orta',
     thinkEvery: Number.isInteger(think) && think >= 1 && think <= 200 ? think : 5,
     seed: q.has('seed') && Number.isInteger(seed) ? seed : Math.floor(Math.random() * 2 ** 31),

@@ -32,13 +32,13 @@ const BLOCKS: ReadonlyArray<{ art: BuildingType | 'sun'; title: string; body: st
 ];
 
 const STATS =
-  'Alt köşelerde senin (solda) ve rakibin (sağda) savunma, saldırı ve hız yüzdeleri yazar. ' +
+  'Her oyuncunun köşesinde moral güneşleri, asker aşaması ve saldırı, savunma, hız yüzdeleri yazar. ' +
   'Saldırın yüksekse binalar daha az askerle düşer; savunman yüksekse binaların zor düşer.';
 
 const CONTROLS = [
   '• Sürükle: kendi binandan hedefe asker gönder. Yolda üstünden geçtiğin kendi binaların da katılır.',
   '• İki parmak: bir parmakla binanı tut, diğeriyle hedefe dokun. Sağdaki yüzdeler kaç asker gideceğidir.',
-  '• Kendi binana dokun: yükselt ya da dönüştür. Herhangi bir binayı basılı tut: bilgi.',
+  '• Kendi binana iki kez dokun: hemen yükselt. Bir kez dokun: yükselt ya da dönüştür menüsü. Basılı tut: bilgi.',
 ].join('\n');
 
 const COL = [70, 660] as const;

@@ -1,0 +1,201 @@
+{
+  "name": "quad-02",
+  "title": "Demirhane Meydanı",
+  "width": 1280,
+  "height": 720,
+  "players": 4,
+  "buildings": [
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 3,
+      "units": 40,
+      "x": 140,
+      "y": 172
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 330,
+      "y": 135
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 155,
+      "y": 298
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 335,
+      "y": 290
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 500,
+      "y": 150
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 2,
+      "units": 40,
+      "x": 1140,
+      "y": 172
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 950,
+      "y": 135
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 1125,
+      "y": 298
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 945,
+      "y": 290
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 780,
+      "y": 150
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 1,
+      "units": 40,
+      "x": 140,
+      "y": 548
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 330,
+      "y": 585
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 155,
+      "y": 422
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 335,
+      "y": 430
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 500,
+      "y": 570
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 4,
+      "units": 40,
+      "x": 1140,
+      "y": 548
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 950,
+      "y": 585
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 1125,
+      "y": 422
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 945,
+      "y": 430
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 780,
+      "y": 570
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 640,
+      "y": 245
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 640,
+      "y": 475
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 490,
+      "y": 360
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 790,
+      "y": 360
+    }
+  ]
+}

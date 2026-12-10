@@ -187,7 +187,8 @@ describe('savaş: bağımsız hesaplayıcıyla karşılaştırma (K6, K7, K9)', 
           const a = attackOf(p[1], count(1));
           const d = defenseOf(type, tLevel, tOwner, p[tOwner], count(tOwner));
           const need = (tUnits * d) / a;
-          if (size > need) {
+          // Eşitlik 1e-6 payla (K6.3): kesirli kayıplar toplanınca 21'e 21 tam eşit çıkmayabilir.
+          if (size - need > 1e-6) {
             const survivors = size - need;
             const dead = size - survivors;
             const table = tOwner === 0 ? BAL.morale.points.captureNeutral : BAL.morale.points.captureEnemy;
@@ -208,7 +209,7 @@ describe('savaş: bağımsız hesaplayıcıyla karşılaştırma (K6, K7, K9)', 
             p[1] = clampPoints(p[1] - 10 * size);
             deadTotal += size;
             seen.held++;
-            if (Math.abs(size - need) < 1e-9) seen.ties++;
+            if (Math.abs(size - need) <= 1e-6) seen.ties++;
           }
         }
         // Hareketsizlik cezası (K9.5): o anki güneşin süresi ve oranı.
@@ -255,6 +256,18 @@ describe('savaş: bağımsız hesaplayıcıyla karşılaştırma (K6, K7, K9)', 
     }
   });
 
+  it('kesirli kayıplar toplanınca tam eşitlik (21 asker, 15 × 1,4) kuleyi düşürmez', () => {
+    // 4 + 7 + 7 + 3 asker sırayla varır: her sıra 1,4'e bölünmüş kayıp verir; toplam tam 21.
+    const w = world([b('tower', 1, 1, 0, 100, 360), b('tower', 1, 0, 15, 330, 360), b('village', 1, 2, 0, 1240, 50)]);
+    for (const size of [4, 7, 7, 3]) {
+      w.buildings[0].units = size;
+      w.buildings[0].owner = 1;
+      // Kule menzilinde değil: doğrudan varış (sıra kurmadan) çekirdeğin varış kuralını dener.
+      (w as unknown as { arrive(r: { id: number; to: number; owner: number; size: number }): void }).arrive({ id: 0, to: 1, owner: 1, size });
+    }
+    expect(w.buildings[1]).toMatchObject({ owner: 0, units: 0 });
+  });
+
   it('kule ×1,4: 15 askerli tarafsız kuleye 21 asker yetmez, 22 yeter', () => {
     // Kule menzili dışından değil, kulenin kendisine saldırı: kule yoldaki askere de ateş eder.
     // Atışları saymak için olaylar toplanır; gereken = 15 × 1,4 = 21 asker kuleye ulaşmalı.
@@ -282,7 +295,7 @@ describe('savaş: bağımsız hesaplayıcıyla karşılaştırma (K6, K7, K9)', 
         }
       }
       expect(arrived + shots).toBe(27 + extra);
-      // Kule düşer mi: varan > 21 ise (K6.3; tam 21 eşitlik).
+      // Kule düşer mi: varan > 21 ise (K6.3; tam 21 eşitlik: kule tarafsız kalır, içi boşalır).
       expect(w.buildings[1].owner).toBe(arrived > 21 ? 1 : 0);
       if (arrived > 21) expect(w.buildings[1].units).toBeCloseTo(arrived - 21, 5);
       else expect(w.buildings[1].units).toBeCloseTo(15 - arrived / 1.4, 5);
@@ -305,7 +318,8 @@ describe('moral puanları (K9.4)', () => {
           // Oyuncu 2'nin uzaktaki kulesi nüfusunu tavanda tutar: hedef köyse yolda üretmez (K3.3).
           // Hedef kuleyse yoldaki askere ateş eder: oyuncu 1 0 puanla başlar, kayıp puanı 0'da
           // kesilir; atışlar rakibe +10 getirir.
-          const w = world([b('tower', 1, 1, 6, 100, 360), b(type, level, owner, 0, 250, 360), b('tower', 1, 2, 200, 1240, 50)]);
+          const sent = 12;
+          const w = world([b('tower', 1, 1, sent, 100, 360), b(type, level, owner, 0, 250, 360), b('tower', 1, 2, 200, 1240, 50)]);
           w.addPoints(2, 3000);
           w.command({ kind: 'send', player: 1, from: [0], to: 1, percent: 100 });
           let shots = 0;
@@ -315,9 +329,9 @@ describe('moral puanları (K9.4)', () => {
           }
           const ctx = `${type} ${level} ${owner}`;
           const gain = (owner === 0 ? BAL.morale.points.captureNeutral : BAL.morale.points.captureEnemy)[type][level - 1];
-          expect(shots, ctx).toBeLessThan(6);
+          expect(shots, ctx).toBeLessThan(sent);
           expect(w.buildings[1].owner, ctx).toBe(1);
-          expect(w.buildings[1].units, ctx).toBe(6 - shots);
+          expect(w.buildings[1].units, ctx).toBe(sent - shots);
           expect(w.players[1].points, ctx).toBe(gain);
           const towerKills = owner === 2 ? 10 * shots : 0;
           expect(w.players[2].points, ctx).toBe(3000 + towerKills + (owner === 2 ? BAL.morale.points.buildingLost[type][level - 1] : 0));

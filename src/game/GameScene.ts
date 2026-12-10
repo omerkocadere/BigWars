@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import type { Bot } from '../ai/bot.ts';
 import { PRESETS, simpleBot, type PresetName } from '../ai/SimpleBot.ts';
-import { MODES, type ModeId } from '../content/modes.ts';
+import { mapFor, MODES, type ModeId } from '../content/modes.ts';
 import { mulberry32 } from '../core/rng.ts';
 import { compileRules } from '../core/rules.ts';
 import type { Command, PlayerId } from '../core/types.ts';
@@ -89,7 +89,7 @@ export class GameScene extends Phaser.Scene {
     // Her maç yeni tohum (adresle sabitlenebilir): botlar ve eşitlik bozucu (K1.5).
     const seed = online ? online.seed : (data.seed ?? this.config.seed);
     this.driver = online ? new MatchDriver(online, RULES) : null;
-    this.world = this.driver ? this.driver.world : new World(mode.map, RULES, { recordEvents: true, teams: mode.teams, seed });
+    this.world = this.driver ? this.driver.world : new World(mapFor(mode, seed, this.config.map), RULES, { recordEvents: true, teams: mode.teams, seed });
     this.you = online ? online.you : 1;
     const start: MatchStart = { bot: this.botName, mode: this.mode, stress };
     this.stress = stress
@@ -123,6 +123,7 @@ export class GameScene extends Phaser.Scene {
         online ? this.leaveOnline('online') : this.scene.restart({ ...start, seed: newSeed() } satisfies MatchStart),
       mainMenu: () => (online ? this.leaveOnline('menu') : this.scene.start('menu')),
     });
+    if (!stress && this.world.map.title) this.hud.banner(this.world.map.title);
     this.controls = new Controls(this, this.world, this.you, {
       send: (from, to) => {
         const own = from.filter((id) => this.world.buildings[id].owner === this.you);

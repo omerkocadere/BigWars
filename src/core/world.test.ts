@@ -136,9 +136,10 @@ describe('gönderme (K5)', () => {
     steps(w, 40, (ev) => ev.forEach((e) => e.kind === 'depart' && departs.push({ tick: w.tick, size: e.size })));
     expect(departs.map((d) => d.size)).toEqual([8, 8, 4]);
     expect(departs[0].tick).toBe(1);
-    // Sıra aralığı = 20 birim / 3 birim/adım → 6-7 adım.
-    expect(departs[1].tick - departs[0].tick).toBeGreaterThanOrEqual(6);
-    expect(departs[1].tick - departs[0].tick).toBeLessThanOrEqual(7);
+    // Sıra aralığı = sıra boşluğu / adım başına yol (45 birim/sn, 20 adım/sn: 20 / 2,25 ≈ 8,9 adım).
+    const gap = w.rules.rowSpacing / w.rules.speedPerTick;
+    expect(departs[1].tick - departs[0].tick).toBeGreaterThanOrEqual(Math.floor(gap));
+    expect(departs[1].tick - departs[0].tick).toBeLessThanOrEqual(Math.ceil(gap));
     expect(w.buildings[0].units).toBe(0);
   });
 

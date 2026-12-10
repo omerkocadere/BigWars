@@ -99,7 +99,7 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   - **İkinci yol kullanılmaz:** ayrılma ya da birleşme noktası uçlara (yarıçap + 20)'den yakınsa, ikinci yol haritadan taşıyorsa, kısa yoldan 1,25 kattan uzunsa ya da dar yaylardan biri başka bir binaya (yarıçap + 30)'dan çok yaklaşıyorsa. Kısa yan haritadan taşıyorsa herkes öbür yandan gider.
   - **Yan seçimi:** dolanma yönü binadan yola doğrudur. Bina tam yolun üstündeyse harita merkezine doğru taraf seçilir; böylece ayna haritada iki taraf aynı yolu alır.
   - **Hesap:** yollar harita açılınca her bina çifti için bir kez hesaplanır. Noktalar ve uzunluklar 1e-6'ya yuvarlanır.
-- **K5.6** Hız = 60 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
+- **K5.6** Hız = 45 birim/sn × sahibin o anki moral hız çarpanı. [MW2] Harita 1280×720 birimdir. [Biz]
 - **K5.7** Yolda savaş yok: rakip sıralar birbirinin içinden geçer. Yoldaki tek tehdit kulelerdir. [MW2]
 
 ## 6. Savaş
@@ -109,7 +109,7 @@ MVP'de **yok:** aktif/pasif yetenekler, enerji, kahramanlar, artefaktlar, harita
   - a = saldıranın moral saldırı çarpanı × demirhane saldırı çarpanı.
   - d = binanın savunması × savunanın moral savunma çarpanı × demirhane savunma çarpanı.
   - Tarafsız binada d yalnızca binanın savunmasıdır.
-- **K6.3** Savunanların hepsini öldürmek için gereken saldıran = savunan × d / a. Sıra bundan büyükse bina ele geçer ve **artan saldıranlar** içeri girer: içeride kalan = sıra − savunan × d / a. Eşitse bina düşmez, içeride 0 kalır. [MW2 modeli; artanın saldıran cinsinden sayılması Biz]
+- **K6.3** Savunanların hepsini öldürmek için gereken saldıran = savunan × d / a. Sıra bundan büyükse bina ele geçer ve **artan saldıranlar** içeri girer: içeride kalan = sıra − savunan × d / a. Eşitse bina düşmez, içeride 0 kalır; eşitlik milyonda bir payla denetlenir (kesirli kayıplar toplanınca 21 ile 21 tam eşit sayılır). [MW2 modeli; artanın saldıran cinsinden sayılması Biz]
   - Eski hâli "içeride |savunan − öldürülen| kalır" idi. a ≠ d iken yanlış: saldırı ×2 ile boş binaya giren 8 asker 16 oluyordu. Düzeltildi (10 Ara 2026).
 - **K6.4** Ele geçen köy ve kule 1 seviye düşer (en az 1). Bina son 1 sn içinde zaten el değiştirdiyse düşmez (zincirleme). Demirhane düşmez. [MW2]
 - **K6.5** Bina ele geçmezse sıranın tamamı ölür. Ele geçerse ölen saldıran = savunan × d / a. Bu sayı moral puanı içindir. [Biz]

@@ -22,6 +22,8 @@ export interface MapBuilding {
 /** Harita dosyası (src/content/maps/*.json). */
 export interface MapData {
   name: string;
+  /** Oyuncuya gösterilen ad. */
+  title?: string;
   width: number;
   height: number;
   /** Oyuncu sayısı (tarafsız hariç). */
