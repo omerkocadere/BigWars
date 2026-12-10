@@ -41,6 +41,38 @@ function routesMatch(world: World, to: number[], tol: number): number {
   return worst;
 }
 
+/**
+ * Yolların şekli de simetrik mi: her yolun her köşesi, dönüşmüş yolun karşılığına en fazla bu
+ * kadar uzak. Uzunluk tek başına yetmez: bina tam ortadaysa iki yan aynı uzunluktadır ama sıranın
+ * hangi yandan, hangi kulenin menzilinden geçtiği değişir.
+ */
+function shapeGap(world: World, to: number[], f: Transform): number {
+  let worst = 0;
+  for (const a of world.buildings) {
+    for (const b of world.buildings) {
+      if (a.id === b.id) continue;
+      const r = world.route(a.id, b.id);
+      const m = world.route(to[a.id], to[b.id]);
+      r.paths.forEach((p, k) => {
+        const q = m.paths[k].points;
+        for (let i = 0; i < p.points.length; i += 2) {
+          const [x, y] = f(p.points[i], p.points[i + 1]);
+          let near = Infinity;
+          for (let j = 0; j + 3 < q.length; j += 2) {
+            const dx = q[j + 2] - q[j];
+            const dy = q[j + 3] - q[j + 1];
+            const l2 = dx * dx + dy * dy;
+            const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - q[j]) * dx + (y - q[j + 1]) * dy) / l2)) : 0;
+            near = Math.min(near, Math.hypot(x - q[j] - t * dx, y - q[j + 1] - t * dy));
+          }
+          worst = Math.max(worst, near);
+        }
+      });
+    }
+  }
+  return worst;
+}
+
 describe('haritalar', () => {
   it.each(Object.values(MAPS))('$name geçerli, binalar arası en az 120, kenardan en az 40', (map) => {
     expect(() => new World(map)).not.toThrow();
@@ -67,7 +99,7 @@ describe('haritalar', () => {
     expect(routesMatch(world, mapping(map, (x, y) => [x, map.height - y], (o) => my[o]), 0)).toBe(0);
   });
 
-  it('trio-01: merkez etrafında 120° dönme; yollar binde 3 içinde eşit', () => {
+  it('trio-01: merkez etrafında 120° dönme; yollar binde 3 içinde eşit, şekilleri örtüşüyor', () => {
     const map = MAPS['trio-01'];
     const c = map.center!;
     // Testte açı kullanmak serbest; çekirdek kullanmaz.
@@ -79,7 +111,10 @@ describe('haritalar', () => {
     };
     // Saat yönünde 120°: 1 (sol alt) → 2 (üst) → 3 (sağ alt) → 1.
     const to = mapping(map, rot, (o) => (o === 0 ? 0 : (o % 3) + 1));
-    routesMatch(new World(map), to, 0.003);
+    const world = new World(map);
+    routesMatch(world, to, 0.003);
+    // Bina tam ortadaysa her oyuncu aynı yandan dolanır (kayan nokta gürültüsü yanı seçmez).
+    expect(shapeGap(world, to, rot)).toBeLessThan(3);
   });
 
   it('her maç türünün takım listesi haritasının oyuncu sayısına uyuyor', () => {

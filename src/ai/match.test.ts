@@ -77,3 +77,22 @@ describe('çok oyunculu bot maçı (K12)', () => {
     }
   });
 });
+
+describe('zorluklar (Faz 3)', () => {
+  const wins = (a: keyof typeof PRESETS, b: keyof typeof PRESETS, n: number) => {
+    let won = 0;
+    for (let i = 0; i < n; i++) {
+      const swap = i % 2 === 1;
+      const bots = swap ? [simpleBot(PRESETS[b]), simpleBot(PRESETS[a])] : [simpleBot(PRESETS[a]), simpleBot(PRESETS[b])];
+      const r = runMatch({ map, bots, seed: 100 + i, thinkEvery: 5 });
+      expect(r.rejected).toBe(0);
+      if (r.winner === (swap ? 2 : 1)) won++;
+    }
+    return won / n;
+  };
+
+  it('zor ortayı, orta kolayı açıkça yeniyor', () => {
+    expect(wins('zor', 'orta', 20)).toBeGreaterThanOrEqual(0.65);
+    expect(wins('orta', 'kolay', 20)).toBeGreaterThanOrEqual(0.85);
+  });
+});

@@ -86,7 +86,7 @@ export class MatchDriver {
 
   private addBot(player: PlayerId): void {
     if (this.bots.has(player)) return;
-    this.bots.set(player, simpleBot(PRESETS.ekonomist)(mulberry32(botSeed(this.start.seed, player))));
+    this.bots.set(player, simpleBot(PRESETS.orta)(mulberry32(botSeed(this.start.seed, player))));
     // Map ekleme sırasını korur; botlar her istemcide oyuncu sırasıyla düşünsün.
     const sorted = [...this.bots].sort((a, b) => a[0] - b[0]);
     this.bots.clear();

@@ -26,14 +26,15 @@ const SECRET_TAPS = 5;
 const TAP_GAP = 700;
 
 const BOTS: ReadonlyArray<{ preset: PresetName; label: string }> = [
-  { preset: 'ekonomist', label: 'Ekonomist' },
-  { preset: 'saldirgan', label: 'Saldırgan' },
+  { preset: 'kolay', label: 'Kolay' },
+  { preset: 'orta', label: 'Orta' },
+  { preset: 'zor', label: 'Zor' },
 ];
 
 /** Ana menü: oyna, maç türü, rakip seçimi ve kılavuz. */
 export class MenuScene extends Phaser.Scene {
   private readonly config: GameConfig;
-  private bot: PresetName = 'ekonomist';
+  private bot: PresetName = 'orta';
   private mode: ModeId = 'duel';
   private botButtons: Array<{ preset: PresetName; button: PanelButton }> = [];
   private modeButtons: Array<{ id: ModeId; button: PanelButton }> = [];
@@ -78,10 +79,10 @@ export class MenuScene extends Phaser.Scene {
     this.modeNote = this.add.text(cx, 432, '', textStyle(18, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
     this.pickMode(this.mode);
 
-    this.add.text(cx, 474, 'Rakip', textStyle(20, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.add.text(cx, 474, 'Zorluk', textStyle(20, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
     this.botButtons = BOTS.map((b, i) => ({
       preset: b.preset,
-      button: new PanelButton(this, cx + (i - 0.5) * 230, 520, 200, 52, b.label, COLOR.panel, DEPTH.hud, () => this.pickBot(b.preset)),
+      button: new PanelButton(this, cx + (i - 1) * 230, 520, 200, 52, b.label, COLOR.panel, DEPTH.hud, () => this.pickBot(b.preset)),
     }));
     this.pickBot(this.bot);
 

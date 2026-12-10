@@ -28,6 +28,20 @@ export interface SimpleBotConfig {
   readonly noise: number;
   /** Saldırı altındaki binaya takviye gönderir mi. */
   readonly defend: boolean;
+
+  // Faz 3 zorluk ayarları (verilmezse Faz 1 botu gibi davranır).
+  /** İki düşünme arasında en az geçecek adım: tepki süresi (0 = her çağrıda düşünür). */
+  readonly reactTicks?: number;
+  /** Bir düşünmedeki en fazla saldırı (1). */
+  readonly attacks?: number;
+  /** Bir düşünmeyi tümden atlama olasılığı: dalgınlık (0). */
+  readonly slip?: number;
+  /** Gereken asker hesabındaki en büyük eksik tahmin oranı: 0.3 = %30'a kadar az yollayabilir (0). */
+  readonly misjudge?: number;
+  /** Başka köy yükselirken yenisini başlatmaz. */
+  readonly oneUpgrade?: boolean;
+  /** Demirhanenin hedef değeri çarpanı (1). */
+  readonly forgeBias?: number;
 }
 
 export const PRESETS = {
@@ -57,7 +71,57 @@ export const PRESETS = {
     noise: 0.2,
     defend: true,
   },
+  /** Yeni başlayan için: geç tepki verir, savunmaz, bazen az asker yollar ya da dalar. */
+  kolay: {
+    name: 'kolay',
+    margin: 1.05,
+    upgradeTo: 2,
+    upgradeReserve: 10,
+    enemyBias: 0.9,
+    distanceCost: 0.05,
+    maxSources: 1,
+    sendPercent: 50,
+    noise: 0.6,
+    defend: false,
+    reactTicks: 50,
+    slip: 0.3,
+    misjudge: 0.35,
+    oneUpgrade: true,
+  },
+  /** Dengeli rakip: savunur, büyür, gerektiği kadar asker yollar. */
+  orta: {
+    name: 'orta',
+    margin: 1.25,
+    upgradeTo: 3,
+    upgradeReserve: 5,
+    enemyBias: 1,
+    distanceCost: 0.05,
+    maxSources: 2,
+    sendPercent: 75,
+    noise: 0.25,
+    defend: true,
+    reactTicks: 25,
+    oneUpgrade: true,
+  },
+  /** İyi oyuncu için: hızlı tepki, köylerini sonuna kadar büyütür, hedefi az şaşırır. */
+  zor: {
+    name: 'zor',
+    margin: 1.4,
+    upgradeTo: 4,
+    upgradeReserve: 5,
+    enemyBias: 1,
+    distanceCost: 0.05,
+    maxSources: 2,
+    sendPercent: 75,
+    noise: 0.1,
+    defend: true,
+    reactTicks: 10,
+  },
 } as const satisfies Record<string, SimpleBotConfig>;
+
+/** Menüdeki zorluklar (Faz 3). */
+export const DIFFICULTIES = ['kolay', 'orta', 'zor'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
 
 export type PresetName = keyof typeof PRESETS;
 
@@ -75,6 +139,9 @@ export class SimpleBot implements Bot {
   private readonly config: SimpleBotConfig;
   private readonly random: () => number;
 
+  /** Son düşünmenin adımı (tepki süresi için). */
+  private lastThink = -Infinity;
+
   constructor(config: SimpleBotConfig, random: () => number) {
     this.name = config.name;
     this.config = config;
@@ -82,16 +149,21 @@ export class SimpleBot implements Bot {
   }
 
   think(world: World, me: PlayerId): Command[] {
+    const cfg = this.config;
+    if (world.tick - this.lastThink < (cfg.reactTicks ?? 0)) return [];
+    this.lastThink = world.tick;
     const mine = world.buildings.filter((b) => b.owner === me);
     if (mine.length === 0) return [];
-    const plan = new Plan(world, me);
+    if (cfg.slip && this.random() < cfg.slip) return [];
+    const plan = new Plan(world, me, this.random);
     const commands: Command[] = [];
-    const push = (c: Command | null) => {
+    const push = (c: Command | null): boolean => {
       if (c) commands.push(c);
+      return c !== null;
     };
-    if (this.config.defend) push(this.defend(world, me, mine, plan));
+    if (cfg.defend) push(this.defend(world, me, mine, plan));
     push(this.upgrade(world, me, mine, plan));
-    push(this.attack(world, me, mine, plan));
+    for (let i = 0; i < (cfg.attacks ?? 1); i++) if (!push(this.attack(world, me, mine, plan))) break;
     return commands;
   }
 
@@ -106,7 +178,7 @@ export class SimpleBot implements Bot {
     const need = plan.shortfall(worst) * this.config.margin;
     const helpers = mine
       .filter((b) => b !== worst && plan.shortfall(b) <= 0)
-      .sort((a, b) => dist2(a, worst) - dist2(b, worst) || a.id - b.id);
+      .sort((a, b) => gap(a, worst) - gap(b, worst) || plan.tie[a.id] - plan.tie[b.id]);
     for (const h of helpers) {
       const percent = SEND_PERCENTS.find((p) => sendAmount(plan.free[h.id], p) >= need);
       if (percent === undefined) continue;
@@ -119,6 +191,7 @@ export class SimpleBot implements Bot {
   /** Bedeli ve yedeği karşılayan, tehdit altında olmayan en kalabalık köyü yükseltir. */
   private upgrade(world: World, me: PlayerId, mine: Building[], plan: Plan): Command | null {
     const table = world.rules.village;
+    if (this.config.oneUpgrade && mine.some((b) => b.task?.kind === 'upgrade')) return null;
     let best: Building | null = null;
     for (const b of mine) {
       if (b.type !== 'village' || b.task || plan.shortfall(b) > 0) continue;
@@ -138,11 +211,14 @@ export class SimpleBot implements Bot {
     if (sources.length === 0) return null;
     const attack = world.attackMultiplier(me);
     const speed = world.speedPerTick(me);
+    // Kolay bot bazen gerekenden az yollar (hata payı).
+    const margin = cfg.margin * (1 - (cfg.misjudge ?? 0) * this.random());
+    const percent = cfg.sendPercent;
     let best: { score: number; from: number[]; to: number } | null = null;
 
     for (const t of world.buildings) {
       if (world.friendly(me, t.owner)) continue; // kendi ve müttefik binasına saldırılmaz
-      const near = [...sources].sort((a, b) => dist2(a, t) - dist2(b, t) || a.id - b.id);
+      const near = [...sources].sort((a, b) => gap(a, t) - gap(b, t) || plan.tie[a.id] - plan.tie[b.id]).slice(0, cfg.maxSources);
       let defenders = t.units + plan.reinforcing(t);
       if (t.owner !== NEUTRAL && t.type === 'village') {
         // Yol boyunca üretilecek askerler.
@@ -150,28 +226,35 @@ export class SimpleBot implements Bot {
         defenders += ticks / world.rules.village.levels[t.level - 1].productionTicks;
       }
       const need = (defenders * world.defenseMultiplier(t)) / attack;
+      const goal = need * margin + 1;
+      const already = plan.enRoute(t);
+      if (already >= goal) continue; // yeterince yolladık
+      // Menzilinden geçilen kulelerin öldüreceği askerler gönderilenden düşülür; iki yol varsa
+      // her yolun kaybı o yoldan gidecek pay kadar sayılır.
       const from: number[] = [];
-      let sent = plan.enRoute(t);
+      let sent = already;
       let travel = 0;
-      for (const s of near) {
-        if (from.length >= cfg.maxSources || sent >= need * cfg.margin + 1) break;
-        const route = world.route(s.id, t.id);
-        const amount = sendAmount(plan.free[s.id], cfg.sendPercent);
-        // Menzilinden geçilen kulelerin öldüreceği askerler gönderilenden düşülür; iki yol varsa
-        // her yolun kaybı o yoldan gidecek pay kadar sayılır.
-        sent += Math.max(0, amount - routeLosses(world, me, route, speed));
+      for (let k = 0; k < near.length && sent < goal; k++) {
+        const route = world.route(near[k].id, t.id);
+        sent += Math.max(0, sendAmount(plan.free[near[k].id], percent) - routeLosses(world, me, route, speed));
         travel += route.paths[0].length;
-        from.push(s.id);
+        from.push(near[k].id);
       }
-      if (from.length === 0 || sent < need * cfg.margin + 1) continue;
+      if (sent < goal) continue;
       const cost = need + (travel / from.length) * cfg.distanceCost;
       const jitter = 1 + cfg.noise * (this.random() - 0.5);
-      const score = (targetValue(world, me, t) * (t.owner === NEUTRAL ? 1 : cfg.enemyBias) * jitter) / Math.max(1, cost);
+      const bias = t.owner === NEUTRAL ? 1 : cfg.enemyBias;
+      const value = targetValue(world, me, t) * (t.type === 'forge' ? (cfg.forgeBias ?? 1) : 1);
+      const score = (value * bias * jitter) / Math.max(1, cost);
       if (!best || score > best.score) best = { score, from, to: t.id };
     }
     if (!best) return null;
-    for (const id of best.from) plan.free[id] -= sendAmount(plan.free[id], cfg.sendPercent);
-    return { kind: 'send', player: me, from: best.from, to: best.to, percent: cfg.sendPercent };
+    for (const id of best.from) {
+      const amount = sendAmount(plan.free[id], percent);
+      plan.free[id] -= amount;
+      plan.sending(best.to, amount);
+    }
+    return { kind: 'send', player: me, from: best.from, to: best.to, percent };
   }
 }
 
@@ -179,6 +262,11 @@ export class SimpleBot implements Bot {
 class Plan {
   /** Binada henüz çıkmamış gönderimler düşüldükten sonra kalan asker (bina kimliğiyle). */
   readonly free: number[];
+  /**
+   * Eşit uzaklıkları bozan, her düşünmede yeniden çekilen sıra. Bina numarasıyla bozmak her
+   * oyuncuyu hep aynı yöne iter; simetrik haritada bir yeri ötekilerin ayna görüntüsü yapar.
+   */
+  readonly tie: number[];
   private readonly me: PlayerId;
   /** Hedefe giden kendi askerlerimiz (yolda + çıkacak). */
   private readonly mineTo: number[];
@@ -187,10 +275,11 @@ class Plan {
   /** Binaya giden düşman askerlerinin öldüreceği savunucu sayısı. */
   private readonly threatTo: number[];
 
-  constructor(world: World, me: PlayerId) {
+  constructor(world: World, me: PlayerId, random: () => number) {
     this.me = me;
     const n = world.buildings.length;
     this.free = world.buildings.map((b) => b.units);
+    this.tie = world.buildings.map(() => random());
     this.mineTo = new Array<number>(n).fill(0);
     this.ownerTo = new Array<number>(n).fill(0);
     this.threatTo = new Array<number>(n).fill(0);
@@ -217,6 +306,11 @@ class Plan {
     return this.mineTo[t.id];
   }
 
+  /** Bu düşünmede verilen gönderimi hesaba katar (aynı hedefe ikinci kez yollamamak için). */
+  sending(to: number, amount: number): void {
+    this.mineTo[to] += amount;
+  }
+
   /** Hedefe giden, hedefin sahibine ait takviyeler (bize ait değilse). */
   reinforcing(t: Building): number {
     return t.owner === this.me ? 0 : this.ownerTo[t.id];
@@ -229,10 +323,13 @@ function sendAmount(units: number, percent: SendPercent): number {
   return Math.max(1, Math.floor((units * percent) / 100));
 }
 
-function dist2(a: Building, b: Building): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return dx * dx + dy * dy;
+/**
+ * Karşılaştırma için uzaklık, çeyrek piksele yuvarlanmış. Döndürülmüş haritalarda (trio-01) aynı
+ * konumdaki uzaklıklar kayan noktada birkaç ulp farklı çıkar; yuvarlamadan her oyuncunun eşitliği
+ * başka yöne bozulur ve bir yer ötekilerin ayna görüntüsü gibi oynar. Eşitliği Plan.tie bozar.
+ */
+function gap(a: Building, b: Building): number {
+  return Math.round(Math.hypot(a.x - b.x, a.y - b.y) * 4);
 }
 
 /** Hedefin değeri: üretim, demirhane bonusu, kule. */

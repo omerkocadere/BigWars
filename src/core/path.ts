@@ -86,6 +86,8 @@ const SAME_POINT = 0.5;
 const sq = (v: number) => v * v;
 /** Çekirdekteki gibi 1e-6'ya yuvarlar: ayna haritada iki tarafın yolu birebir aynı uzunlukta olur. */
 const snap = (v: number) => Math.round(v * 1e6) / 1e6;
+/** Bundan yakın uzaklıklar "tam üstünde" sayılır (kayan nokta gürültüsü 1e-12 düzeyinde). */
+const CENTERED = 1e-6;
 
 /**
  * `from`'dan `to`'ya, `obstacles` içindeki binaların etrafından dolanan yol(lar).
@@ -346,12 +348,15 @@ function awayFrom(
   let nx = px - c.x;
   let ny = py - c.y;
   let nl = Math.sqrt(nx * nx + ny * ny);
-  if (nl < 1e-9) {
+  if (nl < CENTERED) {
+    // Bina yolun tam ortasında: merkeze bakan yandan dolanılır. Yol harita merkezinden de
+    // geçiyorsa yürüme yönünün sağından. Döndürülmüş haritalarda bu "tam" durumlar kayan noktada
+    // ancak yaklaşık tutar; toleranssız karşılaştırma her oyuncuda başka yanı seçtirir (trio-01).
     const len = Math.sqrt(sq(x2 - x1) + sq(y2 - y1));
     nx = -(y2 - y1) / len;
     ny = (x2 - x1) / len;
     const toward = nx * (o.centerX - c.x) + ny * (o.centerY - c.y);
-    if (toward < 0 || (toward === 0 && (ny < 0 || (ny === 0 && nx < 0)))) {
+    if (toward < -CENTERED) {
       nx = -nx;
       ny = -ny;
     }

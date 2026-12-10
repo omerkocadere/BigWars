@@ -26,8 +26,6 @@ export const MAX_MESSAGE = 4096;
 /** Maç başlamadan önce geri sayım. */
 export const START_DELAY_MS = 3000;
 
-export type BotPreset = 'ekonomist' | 'saldirgan';
-
 /** Odadaki bir yer: insan ya da bot. `name` ekranda görünür. */
 export interface Seat {
   readonly kind: 'human' | 'bot' | 'empty';

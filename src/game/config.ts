@@ -1,12 +1,12 @@
 import { isPresetName, type PresetName } from '../ai/SimpleBot.ts';
 import { isModeId, type ModeId } from '../content/modes.ts';
 
-/** Maç ayarları. Adres çubuğundan değiştirilebilir: ?mode=ffa4&bot=saldirgan&think=10&seed=5&demo&play */
+/** Maç ayarları. Adres çubuğundan değiştirilebilir: ?mode=ffa4&bot=zor&think=5&seed=5&demo&play */
 export interface GameConfig {
   /** Maç türü (K12.1): duel, ffa3, ffa4, team2v2. */
   readonly mode: ModeId;
   readonly bot: PresetName;
-  /** Botların kaç adımda bir düşündüğü (20 = saniyede bir). */
+  /** Botlara kaç adımda bir sorulduğu; asıl tepki süresini zorluk belirler (reactTicks). */
   readonly thinkEvery: number;
   /** Maçın tohumu (botlar ve eşitlik bozucu); verilmezse her maç farklı. */
   readonly seed: number;
@@ -27,10 +27,10 @@ export function readGameConfig(search: string): GameConfig {
   const demo = q.get('demo');
   return {
     mode: isModeId(mode) ? mode : 'duel',
-    bot: isPresetName(bot) ? bot : 'ekonomist',
-    thinkEvery: Number.isInteger(think) && think >= 1 && think <= 200 ? think : 20,
+    bot: isPresetName(bot) ? bot : 'orta',
+    thinkEvery: Number.isInteger(think) && think >= 1 && think <= 200 ? think : 5,
     seed: q.has('seed') && Number.isInteger(seed) ? seed : Math.floor(Math.random() * 2 ** 31),
-    demo: demo === null ? null : isPresetName(demo) ? demo : 'saldirgan',
+    demo: demo === null ? null : isPresetName(demo) ? demo : 'zor',
     skipMenu: q.has('play') || q.has('stress') || demo !== null,
     stress: q.has('stress'),
   };

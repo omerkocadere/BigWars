@@ -16,7 +16,7 @@ describe('maç ayarları', () => {
       stress: false,
     });
     expect(readGameConfig('?stress')).toMatchObject({ stress: true, skipMenu: true });
-    expect(readGameConfig('?demo').demo).toBe('saldirgan');
+    expect(readGameConfig('?demo').demo).toBe('zor');
     expect(readGameConfig('?demo').skipMenu).toBe(true);
     expect(readGameConfig('?play').skipMenu).toBe(true);
     expect(readGameConfig('?demo=ekonomist').demo).toBe('ekonomist');
@@ -24,7 +24,7 @@ describe('maç ayarları', () => {
 
   it('geçersiz değerlerde varsayılana dönüyor', () => {
     const c = readGameConfig('?bot=yok&think=0&mode=hiç&seed=abc');
-    expect(c).toMatchObject({ mode: 'duel', bot: 'ekonomist', thinkEvery: 20 });
+    expect(c).toMatchObject({ mode: 'duel', bot: 'orta', thinkEvery: 5 });
     expect(Number.isInteger(c.seed)).toBe(true);
   });
 });

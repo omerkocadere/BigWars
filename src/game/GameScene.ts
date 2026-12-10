@@ -64,7 +64,7 @@ export class GameScene extends Phaser.Scene {
   private view!: WorldView;
   private controls!: Controls;
   private hud!: Hud;
-  private botName: PresetName = 'ekonomist';
+  private botName: PresetName = 'orta';
   private mode: ModeId = 'duel';
   private acc = 0;
   private paused = false;
@@ -95,12 +95,12 @@ export class GameScene extends Phaser.Scene {
     this.stress = stress
       ? new StressTest(this, this.world, () => this.scene.start('menu'), () => this.scene.restart(start))
       : null;
-    // Yerel maç: rakipler seçilen botla, takım arkadaşı ekonomistle oynar. Çevrimiçinde botları
+    // Yerel maç: rakipler seçilen zorlukta, takım arkadaşı Orta oynar. Çevrimiçinde botları
     // sürücü oynatır (her istemcide aynı).
     this.bots = [];
     for (let id = 1; id < this.world.players.length && !online; id++) {
       if (id === this.you) continue;
-      const preset = this.world.isAlly(id, this.you) ? 'ekonomist' : this.botName;
+      const preset = this.world.isAlly(id, this.you) ? 'orta' : this.botName;
       this.bots.push({ player: id, bot: simpleBot(PRESETS[preset])(mulberry32(seed + id)) });
     }
     const { demo } = this.config;

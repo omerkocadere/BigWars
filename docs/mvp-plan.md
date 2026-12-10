@@ -226,7 +226,7 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
   - Halka menü (yükselt, dönüştür), basılı tutunca bilgi, yüzde seçici.
   - Üst çubuk, moral güneşleri, çarpanlar, başlangıç ve maç sonu ekranı.
   - Android'de tam ekran.
-- **Rakip:** `ekonomist`, saniyede bir düşünür. Bu hızda `saldirgan`'ı %74 yeniyor.
+- **Rakip:** Faz 3 ile Kolay, Orta, Zor (aşağıda). Eski `ekonomist` ve `saldirgan` adresle seçilebilir.
 - **Mesafe:** ana köyden ana köye yürüyüş ~12 sn; plandaki başlangıç hedefi (~10 sn)
   ile uyumlu. Kesin ayar insan denemesinden sonra.
 - **Performans dersi:** Phaser 4'te `Graphics` ve şekil nesneleri her karede yeniden
@@ -260,7 +260,7 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
     - 4 kişi: %22–29.
     - 2v2: %48,7 / %51,3.
     - 3 kişi (ekonomist): %33 / %33 / %33.
-  - **Bilinen sorun (Faz 3):** 3 kişide üç `saldirgan` botla üstteki yer %15–24 kazanıyor.
+  - **Bilinen sorun (Faz 3, incelendi):** 3 kişide üç aynı botla üstteki yer zayıf; bkz. Faz 3 durumu.
     - Bina numaralarını ve oyuncu numaralarını değiştirmek bunu değiştirmiyor; zayıf olan hep
       üstteki yer.
     - Olası neden: 120° dönme kayan noktada birebir değil, yollarda piksel altı farklar kalıyor.
@@ -279,6 +279,22 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
 **Bitti:**
 - Kolay botu yeni başlayan yeniyor; Zor bot yeni başlayanı yeniyor.
 - Ayna haritada bot-bot kazanma oranı her taraf için %45–55.
+
+**Durum (10 Ara 2026): üç zorluk menüde.** `src/ai/SimpleBot.ts` içindeki `kolay`, `orta`, `zor`.
+- **Farklar:**
+  - Kolay: 2,5 sn'de bir düşünür, %30 dalar, %35'e kadar az asker yollar, savunmaz.
+  - Orta: 1,25 sn'de bir düşünür, savunur, köyü 3. seviyeye kadar büyütür.
+  - Zor: 0,5 sn'de bir düşünür, köyü 4. seviyeye kadar büyütür, %40 fazla askerle saldırır.
+- **Ölçüm (1v1):** Zor, Orta'yı %83 yeniyor; Orta, Kolay'ı %100. Zor'a karşı taraf dengesi
+  1v1 %53/47, 2v2 %47/53, 4 kişi %22–30. Maç ~4 dk.
+- **Denenip atılanlar:** "gereken kadar yolla" ve "arka binalardan cepheye taşı" botu belirgin
+  zayıflattı.
+- **3 kişi:** aynı yeri hep tam ortadan geçen yollar dolandıran kural kayan noktaya
+  duyarlıydı. Eksene hizalı yer öbürlerinin ayna görüntüsü gibi dolanıyordu. Kural toleranslı
+  yapıldı; yolların şekli artık dönmeyle örtüşüyor (test var). Üç aynı Zor bot yine de 2. yeri
+  hep eler. Neden: aynı botlar birebir eşit durumlarda hep aynı kararı veriyor; harita 0,000001°
+  döndürülünce 2. yer %17–27'ye çıkıyor. İnsanlı maçta yer avantajı yok.
+- **Kalan:** insanla deneme (Kolay'ı yeni başlayan yenebiliyor mu).
 
 ### Faz 4 — İçerik: haritalar ve öğretici
 **Amaç:** Tekrar oynanabilirlik ve ilk izlenim.
