@@ -1,8 +1,8 @@
 import type * as Phaser from 'phaser';
-import type { BuildingType } from '../core/types.ts';
-import { BAKED, bakedImage, type Rect } from './baked.ts';
+import { BUILDING_TYPES, type BuildingType } from '../core/types.ts';
+import { ART_LEVELS, DRAW_BOX, drawBuilding, type Layer } from '../render/buildings.ts';
+import { drawWarrior, TIER_COUNT, WARRIOR } from '../render/medieval.ts';
 import { toCss, UNIT_COLORS } from './palette.ts';
-import { TIER_COUNT } from './tiers.ts';
 import { drawDigits, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont } from '../render/sprites.ts';
 import { drawArrow, drawBead, drawPanel, drawPanelRing, drawPill, drawRoundButton, drawSpark, drawStar, drawSun, PANEL, PILL, ROUND } from '../render/ui-art.ts';
 
@@ -11,73 +11,33 @@ import { drawArrow, drawBead, drawPanel, drawPanelRing, drawPill, drawRoundButto
  * - Android'de her çizim grubu tek dokuyla sınırlı (autoMobileTextures): her şey aynı dokuda.
  * - Phaser 4'te Graphics her karede yeniden üçgenlenir ve pahalıdır; sabit şekiller bu
  *   yüzden burada resim olarak durur, ekranda yalnızca boyanır (tint) ve ölçeklenir.
- * - Bina ve asker resimleri 3B modellerden pişirilmiştir (baked.ts); buraya kopyalanır.
  * Beyaz kısımlar sahibin rengini alır, koyu kontur koyu kalır.
  */
 export const ATLAS = 'game-atlas';
 export const DIGIT_FONT = 'game-digits';
-
-/** Bina katmanı: `art` kendi renginde, `paint` sahibin rengine boyanır. */
-export type Layer = 'art' | 'paint';
-
-/** Asker karesi (dünya birimi), ayağın karedeki yeri ve yürüme karesi sayısı. */
-export const WARRIOR = { ...BAKED.units.box, frames: BAKED.units.frames } as const;
-
 /**
  * Asker kareleri: [aşama][yürüme karesi], oyuncu rengine göre. Askerler boyanmaz (tint): giysi
- * takım renginde, silah ve zırh aşamanın malzemesinde pişirilmiştir. 2 kat çözünürlükte (ekranda
+ * takım renginde, silah ve zırh aşamanın malzemesinde çizilir. 2 kat çözünürlükte (ekranda
  * ART_SCALE ile).
  */
 export function unitFrames(color: number): string[][] {
   return Array.from({ length: TIER_COUNT }, (_, t) => Array.from({ length: WARRIOR.frames }, (_, f) => `w${color.toString(16)}-${t}-${f}`));
 }
-
-/** Her türün kaç seviye çizimi var (köy 1–5, kule 1–4, demirhane tek). */
-const ART_LEVELS = Object.keys(BAKED.buildings).reduce<Partial<Record<string, number>>>((acc, key) => {
-  const m = /^([a-z]+)(\d+)$/.exec(key);
-  if (m) acc[m[1]] = Math.max(acc[m[1]] ?? 0, Number(m[2]));
-  return acc;
-}, {});
-const artLevel = (type: BuildingType, level: number) => Math.min(ART_LEVELS[type] ?? 1, Math.max(1, level));
-const baked = (type: BuildingType, level: number) => {
-  const b = BAKED.buildings[`${type}${artLevel(type, level)}`];
-  if (!b) throw new Error(`Pişirilmiş bina yok: ${type}${level}`);
-  return b;
-};
-
-/** Binanın atlas karesi; her seviyenin kendi çizimi var. */
+/** Binanın atlas karesi: `art` kendi renginde, `paint` sahibin rengine boyanır. Her seviyenin kendi çizimi var. */
 export const buildingFrame = (type: BuildingType, layer: Layer, level = 1) => `b-${type}${artLevel(type, level)}-${layer}`;
-
+const artLevel = (type: BuildingType, level: number) => Math.min(ART_LEVELS[type], Math.max(1, level));
+/** Kırpılmış bina karelerinde merkezin yeri (Phaser origin); atlas çizilirken dolar. */
+const ORIGINS = new Map<string, { x: number; y: number }>();
 /** Bina resminin merkezi karede nerede (Phaser origin). */
 export function buildingOrigin(type: BuildingType, level = 1): { x: number; y: number } {
-  const [x, y] = baked(type, level).origin;
-  return { x, y };
+  return ORIGINS.get(`${type}${artLevel(type, level)}`) ?? { x: 0.5, y: 0.5 };
 }
-
-/** Sayı rozetinin yeri (merkeze göre, dünya birimi): ön duvarın dibi. */
-export function labelAt(type: BuildingType, level: number): { x: number; y: number } {
-  const [x, y] = baked(type, level).label;
-  return { x, y };
-}
-
-/** Kulede okçunun yüksekliği (okun çıktığı yer), merkeze göre dünya birimi. */
-export function archerY(level: number): number {
-  return baked('tower', level).archer ?? -30;
-}
-
-/** Duman çıkan baca ağzı (merkeze göre, dünya birimi); bacasız binada null. */
-export function smokeAt(type: BuildingType, level: number): { x: number; y: number } | null {
-  const at = baked(type, level).smoke;
-  return at ? { x: at[0], y: at[1] } : null;
-}
-
 /** Sık değişen sayılar (bina askeri, toplamlar, saat) bu yazı tipiyle yazılır; Text her değişimde dokuyu yeniden çizer. */
 const FONT_CHARS = '0123456789:%';
 
 /** Şekiller 2 kat çözünürlükte çizilir; ekranda `ART_SCALE` ile küçültülür (net görünsün). */
 export const HD = 2;
 export const ART_SCALE = 1 / HD;
-if (BAKED.hd !== HD) throw new Error(`Pişirilmiş çizimler ${BAKED.hd} kat çözünürlükte, atlas ${HD} kat`);
 /** Rakam yazı tipinin doğal boyu (dünya birimi); BitmapText'e bunun katları verilir. */
 export const DIGIT_SIZE = GLYPH_H;
 
@@ -168,46 +128,62 @@ export function buildAtlas(scene: Phaser.Scene): void {
   ctx.restore();
   tex.add('range', 0, rp.x, rp.y, rsize, rsize);
 
-  // Binalar ve askerler: pişirilmiş sayfadan kopyalanır (2 kat çözünürlük). Raflar dolu olsun
-  // diye boydan kısaya yerleştirilir.
-  const sheet = bakedImage();
-  const copy = (r: Rect, name: string) => {
-    const p = pack.place(r[2], r[3]);
-    ctx.drawImage(sheet, r[0], r[1], r[2], r[3], p.x, p.y, r[2], r[3]);
-    tex.add(name, 0, p.x, p.y, r[2], r[3]);
-  };
-  const buildings = Object.entries(BAKED.buildings).sort(([, a], [, b]) => b.art[3] - a.art[3]);
-  for (const [key, b] of buildings) {
-    copy(b.art, `b-${key}-art`);
-    copy(b.paint, `b-${key}-paint`);
+  // Binalar: her tür ve seviye için iki katman, 2 kat çözünürlük. Geniş kutuda çizilir, boş
+  // kenarları kırpılır (iki katmanın birleşik sınırına göre; aynı merkezi paylaşsınlar). Raflar
+  // dolu olsun diye boydan kısaya yerleştirilir.
+  const bw = DRAW_BOX.w * HD;
+  const bh = DRAW_BOX.h * HD;
+  const scratch = document.createElement('canvas');
+  scratch.width = bw * 2;
+  scratch.height = bh;
+  const sc = scratch.getContext('2d', { willReadFrequently: true });
+  if (!sc) throw new Error('Bina çizim tuvali oluşturulamadı');
+  const pieces: Array<{ type: BuildingType; level: number; image: HTMLCanvasElement; w: number; h: number }> = [];
+  for (const type of BUILDING_TYPES) {
+    for (let level = 1; level <= ART_LEVELS[type]; level++) {
+      sc.clearRect(0, 0, bw * 2, bh);
+      (['art', 'paint'] as const).forEach((layer, i) => {
+        sc.save();
+        sc.translate(i * bw - DRAW_BOX.x * HD, -DRAW_BOX.y * HD);
+        sc.scale(HD, HD);
+        drawBuilding(sc, type, level, layer);
+        sc.restore();
+      });
+      const box = trimBox(sc, bw, bh);
+      const image = document.createElement('canvas');
+      image.width = box.w * 2;
+      image.height = box.h;
+      const ic = image.getContext('2d');
+      if (!ic) throw new Error('Bina çizim tuvali oluşturulamadı');
+      ic.drawImage(scratch, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+      ic.drawImage(scratch, bw + box.x, box.y, box.w, box.h, box.w, 0, box.w, box.h);
+      pieces.push({ type, level, image, w: box.w, h: box.h });
+      ORIGINS.set(`${type}${level}`, { x: (-DRAW_BOX.x * HD - box.x) / box.w, y: (-DRAW_BOX.y * HD - box.y) / box.h });
+    }
+  }
+  pieces.sort((a, b) => b.h - a.h);
+  for (const piece of pieces) {
+    const p = pack.place(piece.w * 2 + 2, piece.h);
+    ctx.drawImage(piece.image, 0, 0, piece.w, piece.h, p.x, p.y, piece.w, piece.h);
+    ctx.drawImage(piece.image, piece.w, 0, piece.w, piece.h, p.x + piece.w + 2, p.y, piece.w, piece.h);
+    tex.add(buildingFrame(piece.type, 'art', piece.level), 0, p.x, p.y, piece.w, piece.h);
+    tex.add(buildingFrame(piece.type, 'paint', piece.level), 0, p.x + piece.w + 2, p.y, piece.w, piece.h);
   }
 
-  // Askerler: her oyuncu rengi için ayrı kareler (resim + renge boyanmış giysi). Blitter
-  // ölçeklemez ve boyamaz; bu yüzden renkler burada karıştırılır, WorldView kareleri yarım
-  // ölçekli bir kabın içinde çizer.
-  const uw = BAKED.units.tiers[0][0].art[2];
-  const uh = BAKED.units.tiers[0][0].art[3];
-  const mix = document.createElement('canvas');
-  mix.width = uw;
-  mix.height = uh;
-  const mc = mix.getContext('2d');
-  if (!mc) throw new Error('Asker boyama tuvali oluşturulamadı');
+  // Askerler: her oyuncu rengi için ayrı kareler, 2 kat çözünürlük; Blitter ölçeklemez, bu
+  // yüzden WorldView onu yarım ölçekli bir kabın içine koyar.
+  const uw = WARRIOR.w * HD;
+  const uh = WARRIOR.h * HD;
   for (const color of UNIT_COLORS) {
+    const team = { main: toCss(color), shade: toCss(darken(color, 0.7)) };
     unitFrames(color).forEach((frames, tier) =>
       frames.forEach((name, f) => {
-        const { art, paint } = BAKED.units.tiers[tier][f];
-        // Giysi: gri tonlu katman renkle çarpılır, saydamlığı katmanınki kalır.
-        mc.globalCompositeOperation = 'source-over';
-        mc.clearRect(0, 0, uw, uh);
-        mc.drawImage(sheet, paint[0], paint[1], uw, uh, 0, 0, uw, uh);
-        mc.globalCompositeOperation = 'multiply';
-        mc.fillStyle = toCss(color);
-        mc.fillRect(0, 0, uw, uh);
-        mc.globalCompositeOperation = 'destination-in';
-        mc.drawImage(sheet, paint[0], paint[1], uw, uh, 0, 0, uw, uh);
         const p = pack.place(uw, uh);
-        ctx.drawImage(sheet, art[0], art[1], uw, uh, p.x, p.y, uw, uh);
-        ctx.drawImage(mix, p.x, p.y);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(HD, HD);
+        drawWarrior(ctx, tier, f, team);
+        ctx.restore();
         tex.add(name, 0, p.x, p.y, uw, uh);
       }),
     );
@@ -308,6 +284,39 @@ export function buildAtlas(scene: Phaser.Scene): void {
   if (import.meta.env.DEV) (window as unknown as { __atlasUsed?: number }).__atlasUsed = pack.used;
   tex.refresh();
   registerDigitFont(scene, DIGIT_FONT, ATLAS, digits.x, digits.y, FONT_CHARS, HD);
+}
+
+/**
+ * İki yan yana katmanın (her biri `w`×`h`) birleşik dolu alanı, bir piksel pay ile. Aynı kutu
+ * iki katmana da uygulanır.
+ */
+function trimBox(c: CanvasRenderingContext2D, w: number, h: number): { x: number; y: number; w: number; h: number } {
+  const data = c.getImageData(0, 0, w * 2, h).data;
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w * 2; x++) {
+      if (data[(y * w * 2 + x) * 4 + 3] === 0) continue;
+      const lx = x % w;
+      if (lx < x0) x0 = lx;
+      if (lx > x1) x1 = lx;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) return { x: 0, y: 0, w: 1, h: 1 };
+  x0 = Math.max(0, x0 - 1);
+  y0 = Math.max(0, y0 - 1);
+  x1 = Math.min(w - 1, x1 + 1);
+  y1 = Math.min(h - 1, y1 + 1);
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+/** Rengi `k` oranına koyulaştırır. */
+function darken(color: number, k: number): number {
+  return (Math.round(((color >> 16) & 0xff) * k) << 16) | (Math.round(((color >> 8) & 0xff) * k) << 8) | Math.round((color & 0xff) * k);
 }
 
 /** Basit raf yerleştirici: kareleri soldan sağa, dolunca alt rafa dizer. */

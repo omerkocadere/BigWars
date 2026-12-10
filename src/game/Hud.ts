@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { BUILDING_TYPES, NEUTRAL, SEND_PERCENTS, type BuildingType, type Command, type PlayerId, type SendPercent } from '../core/types.ts';
 import type { Building, World } from '../core/world.ts';
-import { TIER_NAMES, tierFor } from './tiers.ts';
+import { TIER_NAMES, tierFor } from '../render/medieval.ts';
 import { PANEL } from '../render/ui-art.ts';
 import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, HD, SHAPE, SUN_ART } from './art.ts';
 import { COLOR, CSS, type PlayerColors } from './palette.ts';

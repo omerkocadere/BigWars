@@ -1,6 +1,6 @@
 import type * as Phaser from 'phaser';
 import type { BuildingType } from '../core/types.ts';
-import { TIER_NAMES } from './tiers.ts';
+import { TIER_NAMES } from '../render/medieval.ts';
 import { ART_SCALE } from './art.ts';
 import { addBuildingArt } from './ground.ts';
 import { VIEW } from './layout.ts';
