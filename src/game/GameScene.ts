@@ -9,7 +9,7 @@ import { World } from '../core/world.ts';
 import { connection, disconnect, type NetClient } from '../net/client.ts';
 import { MatchDriver } from '../net/driver.ts';
 import { buildAtlas } from './art.ts';
-import { addGround } from './ground.ts';
+import { addGround, roadsOf } from './ground.ts';
 import type { GameConfig } from './config.ts';
 import { Controls } from './Controls.ts';
 import { Hud } from './Hud.ts';
@@ -111,7 +111,7 @@ export class GameScene extends Phaser.Scene {
     this.ended = false;
     this.eliminatedShown = false;
     const colors = new PlayerColors(this.world, this.you);
-    addGround(this, this.world.map.name, this.world.buildings);
+    addGround(this, this.world.map.name, this.world.buildings, roadsOf(this.world));
     this.view = new WorldView(this, this.world, colors);
     this.hud = new Hud(this, this.world, this.you, colors, {
       online: online !== null,

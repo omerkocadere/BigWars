@@ -9,7 +9,7 @@ import { showGuide } from './Guide.ts';
 import { DEPTH, fitView, VIEW } from './layout.ts';
 import { COLOR, CSS } from './palette.ts';
 import { loadSetting, saveSetting } from './settings.ts';
-import { PanelButton, textStyle } from './ui.ts';
+import { Backing, PanelButton, textStyle } from './ui.ts';
 
 /** Maç sahnesine giden veri. */
 export interface MatchStart {
@@ -71,6 +71,8 @@ export class MenuScene extends Phaser.Scene {
 
     new PanelButton(this, cx, 268, 340, 80, 'Oyna', COLOR.you, DEPTH.hud, () => this.play());
 
+    // Seçenekler arka plandaki süsün üstünde okunsun diye yarı saydam kartta.
+    new Backing(this, DEPTH.hud, 0x10141b, 0.55).place(cx - 400, 322, 800, 236);
     this.add.text(cx, 340, 'Maç', textStyle(20, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
     this.modeButtons = MODE_IDS.map((id, i) => ({
       id,

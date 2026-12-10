@@ -2,11 +2,12 @@ import type * as Phaser from 'phaser';
 import { BUILDING_TYPES, NEUTRAL, SEND_PERCENTS, type BuildingType, type Command, type PlayerId, type SendPercent } from '../core/types.ts';
 import type { Building, World } from '../core/world.ts';
 import { TIER_NAMES, tierFor } from '../render/medieval.ts';
-import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, SHAPE } from './art.ts';
+import { PANEL } from '../render/ui-art.ts';
+import { ART_SCALE, ATLAS, DIGIT_FONT, DIGIT_SIZE, HD, SHAPE, SUN_ART } from './art.ts';
 import { COLOR, CSS, type PlayerColors } from './palette.ts';
 import { showGuide } from './Guide.ts';
 import { DEPTH, VIEW } from './layout.ts';
-import { Overlay, RoundButton, textStyle } from './ui.ts';
+import { Backing, Overlay, RoundButton, textStyle } from './ui.ts';
 
 export interface HudHandlers {
   /** Çevrimiçi maç: duraklatma yok, "yeniden başla" lobiye döner. */
@@ -75,8 +76,11 @@ export class Hud {
   private readonly enemyTotal: Phaser.GameObjects.BitmapText;
   private readonly clock: Phaser.GameObjects.BitmapText;
   private readonly stats: Phaser.GameObjects.Text;
+  private readonly statsBack: Backing;
   /** Sağ altta rakip başına bir satır. */
   private readonly enemyStats: Array<{ player: PlayerId; text: Phaser.GameObjects.Text }>;
+  private readonly enemyBack: Backing;
+  private readonly infoBack: Backing;
   private readonly percentButtons: Array<{ p: SendPercent; button: RoundButton }>;
   private readonly info: Phaser.GameObjects.Text;
   /** Askerlerinin gelişip zayıfladığını bildiren kısa yazı ve son bildirilen aşama. */
@@ -97,14 +101,23 @@ export class Hud {
     this.enemies = ids.filter((id) => !world.friendly(id, you));
     const add = scene.add;
 
-    // Üst çubuk: koyu çerçeve, oyuncu başına renkli parça (Graphics yerine resim).
+    // Üst çubuk: yuvarlak köşeli koyu yuva, oyuncu başına renkli parça, üstünde parlaklık
+    // (Graphics yerine resim).
     const pixel = (x: number, y: number, w: number, h: number, color: number) =>
       add.image(x, y, ATLAS, 'pixel').setOrigin(0).setDisplaySize(w, h).setTint(color).setDepth(DEPTH.hud);
-    pixel(BAR.x - 3, BAR.y - 3, BAR.w + 6, BAR.h + 6, COLOR.outline);
+    const k = 0.5; // yuvanın köşeleri düğmelerden küçük
+    const s = PANEL.slice * HD;
+    add
+      .nineslice(BAR.x + BAR.w / 2, BAR.y + BAR.h / 2, ATLAS, 'panel', (BAR.w + 10) / k * HD + 2 * PANEL.pad * HD, (BAR.h + 10) / k * HD + 2 * PANEL.pad * HD, s, s, s, s)
+      .setScale(ART_SCALE * k)
+      .setTint(0x262c38)
+      .setDepth(DEPTH.hud);
     this.segments = [...this.friends, ...this.enemies].map((player) => ({
       player,
       image: pixel(BAR.x, BAR.y, 0, BAR.h, colors.of(player)),
     }));
+    pixel(BAR.x, BAR.y, BAR.w, BAR.h * 0.42, COLOR.white).setAlpha(0.28);
+    pixel(BAR.x, BAR.y + BAR.h * 0.7, BAR.w, BAR.h * 0.3, 0x000000).setAlpha(0.18);
 
     // Moral güneşleri: solda sen ve müttefiklerin, sağda rakipler; ilk satır büyük, diğerleri küçük.
     const sunCount = world.rules.morale.levels.length - 1;
@@ -119,8 +132,8 @@ export class Hud {
       const x0 = side === 1 ? SUN.x : W - (many ? SUN.enemyX : SUN.x);
       const suns = Array.from({ length: sunCount }, (_, i) =>
         add
-          .image(x0 + side * i * gap, y, ATLAS, 'disc')
-          .setScale((ART_SCALE * r) / SHAPE.disc)
+          .image(x0 + side * i * gap, y, ATLAS, 'sun-off')
+          .setScale((ART_SCALE * r) / SUN_ART)
           .setDepth(DEPTH.hud),
       );
       // İkiden çok oyuncuda her satırın başında oyuncunun rengi.
@@ -141,17 +154,20 @@ export class Hud {
     this.youTotal = digits(BAR.x - 10, BAR.y + BAR.h / 2 + 1, DIGIT_SIZE * 1.3, 1);
     this.enemyTotal = digits(BAR.x + BAR.w + 10, BAR.y + BAR.h / 2 + 1, DIGIT_SIZE * 1.3, 0);
     this.clock = digits(W / 2, BAR.y + BAR.h + 15, DIGIT_SIZE * 0.85, 0.5).setTint(0xb8bcc8);
+    this.statsBack = new Backing(scene, DEPTH.hud);
     this.stats = add
-      .text(14, H - 10, '', { ...textStyle(16, colors.text[you]), align: 'left' })
+      .text(20, H - 12, '', { ...textStyle(16, colors.text[you]), align: 'left' })
       .setOrigin(0, 1)
       .setDepth(DEPTH.hud);
     const many = this.enemies.length > 1;
     const statSize = many ? ENEMY_STATS.smallSize : ENEMY_STATS.size;
     const statGap = many ? ENEMY_STATS.smallGap : ENEMY_STATS.gap;
+    // Birden çok rakip satırı tek zeminde.
+    this.enemyBack = new Backing(scene, DEPTH.hud);
     this.enemyStats = this.enemies.map((player, i) => ({
       player,
       text: add
-        .text(W - 14, H - 10 - (this.enemies.length - 1 - i) * statGap, '', { ...textStyle(statSize, colors.text[player]), align: 'right' })
+        .text(W - 20, H - 12 - (this.enemies.length - 1 - i) * statGap, '', { ...textStyle(statSize, colors.text[player]), align: 'right' })
         .setOrigin(1, 1)
         .setDepth(DEPTH.hud),
     }));
@@ -162,8 +178,9 @@ export class Hud {
       button: new RoundButton(scene, W - 40, 250 + i * 74, 30, `%${p}`, 18, DEPTH.hud, () => (this.percent = p)),
     }));
 
+    this.infoBack = new Backing(scene, DEPTH.overlay, 0x161a22, 0.88).setVisible(false);
     this.info = add
-      .text(0, 0, '', { ...textStyle(16), align: 'left', backgroundColor: '#14161cdd', padding: { x: 12, y: 8 } })
+      .text(0, 0, '', { ...textStyle(16), align: 'left', padding: { x: 12, y: 8 } })
       .setDepth(DEPTH.overlay)
       .setVisible(false);
     this.tierNote = add.text(W / 2, 104, '', textStyle(26, CSS.sunText)).setOrigin(0.5).setDepth(DEPTH.overlay).setAlpha(0);
@@ -204,7 +221,9 @@ export class Hud {
     const levels = this.world.rules.morale.levels;
     row.suns.forEach((sun, i) => {
       const earned = i < p.level;
-      sun.setTint(earned ? COLOR.sun : COLOR.panel).setAlpha(!p.alive ? 0.25 : earned ? 1 : 0.7);
+      const frame = earned ? 'sun-on' : 'sun-off';
+      if (sun.frame.name !== frame) sun.setFrame(frame);
+      sun.setAlpha(!p.alive ? 0.25 : 1);
     });
     const next = row.suns[p.level];
     if (!next || !p.alive) {
@@ -225,10 +244,20 @@ export class Hud {
 
   /** Alt köşeler: senin (sol) ve rakiplerin (sağ) savunma, saldırı, hız çarpanları (moral × demirhane). */
   private updateStats(): void {
-    this.setText(this.stats, this.statLine(this.you));
+    if (this.setText(this.stats, this.statLine(this.you))) this.statsBack.fit(this.stats);
+    let changed = false;
     for (const e of this.enemyStats) {
       const alive = this.world.players[e.player].alive;
-      this.setText(e.text, alive ? this.statLine(e.player) : 'Elendi');
+      changed = this.setText(e.text, alive ? this.statLine(e.player) : 'Elendi') || changed;
+    }
+    if (changed && this.enemyStats.length > 0) {
+      // Bütün rakip satırlarını kapsayan zemin.
+      const boxes = this.enemyStats.map((e) => e.text.getBounds());
+      const left = Math.min(...boxes.map((b) => b.x));
+      const top = Math.min(...boxes.map((b) => b.y));
+      const right = Math.max(...boxes.map((b) => b.right));
+      const bottom = Math.max(...boxes.map((b) => b.bottom));
+      this.enemyBack.place(left - 10, top - 4, right - left + 20, bottom - top + 8);
     }
   }
 
@@ -322,6 +351,7 @@ export class Hud {
   private updateInfo(): void {
     if (this.infoBuilding === null) {
       this.info.setVisible(false);
+      this.infoBack.setVisible(false);
       return;
     }
     const b = this.world.buildings[this.infoBuilding];
@@ -330,6 +360,8 @@ export class Hud {
     const above = b.y - 52 - this.info.height;
     const y = above > 50 ? above : b.y + 52;
     this.info.setPosition(x, y).setVisible(true);
+    // Yazının kendi iç boşluğu (padding) zeminin kenar payıdır.
+    this.infoBack.place(x, y, this.info.width, this.info.height).setVisible(true);
   }
 
   // ---------------------------------------------------------------- paneller
@@ -397,8 +429,11 @@ export class Hud {
     o.button(cx, H / 2 + 190, 320, 60, 'Ana menü', COLOR.panel, () => this.handlers.mainMenu());
   }
 
-  private setText(t: Phaser.GameObjects.Text | Phaser.GameObjects.BitmapText, s: string): void {
-    if (t.text !== s) t.setText(s);
+  /** Yazı değiştiyse yazar ve `true` döner. */
+  private setText(t: Phaser.GameObjects.Text | Phaser.GameObjects.BitmapText, s: string): boolean {
+    if (t.text === s) return false;
+    t.setText(s);
+    return true;
   }
 }
 

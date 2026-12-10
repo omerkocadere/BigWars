@@ -343,7 +343,35 @@ yazıldı ve onaylandı (kullanıcı kararları bize bıraktı).
   - Bina aralarına ve arayüzün altına süs konmaz.
 - **Ölçüm:** 1072 asker, masaüstünde işlemci 4 kat yavaşlatılmış: 59,9 fps, kare başına
   işlem ortalama 7,5 ms. Telefonda yeniden ölçülecek.
-- **Kalan:** ses, efektlerin cilası, İngilizce metin.
+
+**Durum (10 Ara 2026): görsel yenileme.** Kullanıcı "grafikler çok basit" dedi; güncel
+mobil oyunlara yakın bir görünüm hedeflendi. Hâlâ hepsi kodla, açılışta bir kez çiziliyor;
+oyun sırasında filtre yok (ucuz telefonda hız için).
+- **Çizim dili:** ışık sol üstten, gradyanlar, bulanık yumuşak gölgeler, ince sıcak konturlar.
+  Yardımcılar `src/render/paint.ts`'te.
+- **Binalar** (`src/render/buildings.ts`): eğik 2.5B bakış.
+  - Köy: ön alınlıklı, saz çatılı yarı ahşap ev.
+  - Kule: yuvarlak taş gövde, mazgallar, sivri külah, dalgalanan flama.
+  - Demirhane: kiremit çatı, baca, ocak ışığı, örs.
+- **Zemin** (`src/render/terrain.ts`):
+  - Üç katman gürültülü çimen. Binaların altında toprak meydan.
+  - Binalar arasında toprak yollar: tekerlek izi ve çakıl.
+  - Gölet, ot, çiçek, kaya ve çalı; kenarlarda ağaç.
+  - Işık gradyanı ve kenar kararması.
+- **Arayüz** (`src/render/ui-art.ts`):
+  - Bina sayısı sahibin renginde kapsül rozette. Seviye altın yıldızlarla gösterilir.
+  - Düğmeler gradyanlı, gölgeli, cam parlaklı; dokununca basılır. Seçili olan altın renkte.
+  - Üst çubuk parlak, moral güneşleri ışınlı.
+  - Yarı saydam kartlar: alt köşelerdeki çarpanlar, bina bilgisi, menü seçenekleri.
+- **Efektler:**
+  - Kule ok atar, ok kavisle uçar.
+  - Ele geçirmede halka ve kıvılcım saçılır.
+  - Yükseltme ve dönüşüm bitince altın parıltılar yükselir.
+  - İlerleme halkası boncuklarla gösterilir.
+- **Çoklu seçim:** artık ok çizilmez, seçili binalar yanıp söner. Tek binadan sürüklerken
+  ok yine görünür.
+- **Ölçüm:** masaüstünde 1075 askerle 60 fps.
+- **Kalan:** ses, telefonda ölçüm, İngilizce metin.
 
 ### Faz 6 — Mobil sürüm ve kapalı beta (MVP'nin sonu)
 **Amaç:** Gerçek oyuncularla gerçek telefonlarda doğrulamak.

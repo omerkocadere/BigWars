@@ -16,7 +16,8 @@ export const COLOR = {
   ground: 0x2f4a33,
   white: 0xffffff,
   sun: 0xffd23f,
-  panel: 0x14161c,
+  /** İkincil düğme rengi (gradyanla çarpılır; koyu arduvaz). */
+  panel: 0x46526a,
 } as const;
 
 export const CSS = {

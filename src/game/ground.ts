@@ -1,7 +1,8 @@
 import type * as Phaser from 'phaser';
 import { mulberry32 } from '../core/rng.ts';
 import type { BuildingType } from '../core/types.ts';
-import { drawGround, type GroundRect, type GroundSpot } from '../render/medieval.ts';
+import type { World } from '../core/world.ts';
+import { drawGround, type GroundRect, type GroundSpot, type Road } from '../render/terrain.ts';
 import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin } from './art.ts';
 import { DEPTH, RENDER_SCALE, VIEW } from './layout.ts';
 
@@ -20,9 +21,14 @@ let drawnFor = '';
 
 /**
  * Çimenli zemini ekler. `name` aynıysa doku yeniden çizilmez; `spots` binaların yerleri
- * (altları toprak, çevreleri boş kalır).
+ * (altları toprak meydan), `roads` binalar arası toprak yollar.
  */
-export function addGround(scene: Phaser.Scene, name: string, spots: readonly GroundSpot[]): Phaser.GameObjects.Image {
+export function addGround(
+  scene: Phaser.Scene,
+  name: string,
+  spots: readonly GroundSpot[],
+  roads: readonly Road[] = [],
+): Phaser.GameObjects.Image {
   const w = VIEW.w * RENDER_SCALE;
   const h = VIEW.h * RENDER_SCALE;
   const tex = scene.textures.exists(GROUND)
@@ -34,7 +40,7 @@ export function addGround(scene: Phaser.Scene, name: string, spots: readonly Gro
     const ctx = tex.context;
     ctx.save();
     ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
-    drawGround(ctx, VIEW.w, VIEW.h, spots, mulberry32(seedOf(name)), HUD_AREAS);
+    drawGround(ctx, VIEW.w, VIEW.h, spots, mulberry32(seedOf(name)), HUD_AREAS, roads);
     ctx.restore();
     tex.refresh();
   }
@@ -64,4 +70,26 @@ function seedOf(name: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193);
   return h >>> 0;
+}
+
+/**
+ * Zemindeki yollar: her bina en yakın iki komşusuna, askerlerin gerçekten yürüdüğü yoldan
+ * bağlanır (dolanmalar dahil).
+ */
+export function roadsOf(world: World): Road[] {
+  const roads: Road[] = [];
+  const seen = new Set<string>();
+  for (const a of world.buildings) {
+    const near = world.buildings
+      .filter((b) => b !== a)
+      .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y) || p.id - q.id)
+      .slice(0, 2);
+    for (const b of near) {
+      const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      roads.push(Array.from(world.path(a.id, b.id).points));
+    }
+  }
+  return roads;
 }

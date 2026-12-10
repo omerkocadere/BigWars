@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
-import { ART_SCALE, ATLAS, SHAPE } from './art.ts';
+import { PANEL, ROUND } from '../render/ui-art.ts';
+import { ART_SCALE, ATLAS, HD } from './art.ts';
 import { DEPTH, VIEW } from './layout.ts';
 import { COLOR, CSS } from './palette.ts';
 
@@ -16,56 +17,73 @@ export function textStyle(size: number, color: string = CSS.text): Phaser.Types.
   };
 }
 
-/** Atlastaki daireden yapılmış yuvarlak düğme: koyu zemin, beyaz halka, yazı. */
+type Scalable = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform;
+
+/** Dokunulunca kısa bir basılma: biraz küçülüp asıl ölçeğine (`base`) döner. */
+function press(scene: Phaser.Scene, parts: ReadonlyArray<readonly [Scalable, number]>): void {
+  for (const [obj, base] of parts) {
+    scene.tweens.killTweensOf(obj);
+    obj.setScale(base);
+    scene.tweens.add({ targets: obj, scale: base * 0.92, duration: 70, yoyo: true, ease: 'Quad.Out' });
+  }
+}
+
+/** Yuvarlak düğme: koyu cam (seçili altın), altında gölge, yazı. Tek atlas resmi. */
 export class RoundButton {
   private readonly disc: Phaser.GameObjects.Image;
-  private readonly ring: Phaser.GameObjects.Image;
   private readonly text: Phaser.GameObjects.Text;
   private on = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number, radius: number, label: string, size: number, depth: number, onPress: () => void) {
-    this.disc = scene.add
-      .image(x, y, ATLAS, 'disc')
-      .setScale((ART_SCALE * radius) / SHAPE.disc)
-      .setTint(COLOR.panel)
-      .setDepth(depth);
-    this.ring = scene.add
-      .image(x, y, ATLAS, 'ring')
-      .setScale((ART_SCALE * radius) / SHAPE.ring)
-      .setDepth(depth);
+    const scale = (ART_SCALE * radius) / ROUND.r;
+    this.disc = scene.add.image(x, y, ATLAS, 'btn').setScale(scale).setDepth(depth);
     this.text = scene.add.text(x, y, label, textStyle(size)).setOrigin(0.5).setDepth(depth);
     const f = this.disc.frame;
     this.disc
-      .setInteractive({ hitArea: new Phaser.Geom.Circle(f.width / 2, f.height / 2, f.width / 2), hitAreaCallback: Phaser.Geom.Circle.Contains, useHandCursor: true })
-      .on('pointerdown', onPress);
+      .setInteractive({
+        hitArea: new Phaser.Geom.Circle(f.width / 2, f.height / 2, ROUND.r * HD),
+        hitAreaCallback: Phaser.Geom.Circle.Contains,
+        useHandCursor: true,
+      })
+      .on('pointerdown', () => {
+        // Hareket bitmeden düğme yok edilebilir (menü kapanır); ölçek hareketi yalnızca görüntü.
+        press(scene, [
+          [this.disc, scale],
+          [this.text, 1],
+        ]);
+        onPress();
+      });
   }
 
-  /** Seçili düğme beyaz zemin, koyu yazı. Yazı dokusu yalnızca değişince yeniden çizilir. */
+  /** Seçili düğme altın, yazısı koyu. Yazı dokusu yalnızca değişince yeniden çizilir. */
   setOn(on: boolean): this {
     if (on === this.on) return this;
     this.on = on;
-    this.disc.setTint(on ? COLOR.white : COLOR.panel);
+    this.disc.setFrame(on ? 'btn-on' : 'btn');
     this.text.setColor(on ? CSS.outline : CSS.text).setStroke(CSS.outline, on ? 0 : 4);
     return this;
   }
 
   setEnabled(enabled: boolean): this {
     const a = enabled ? 1 : 0.45;
-    if (this.disc.alpha !== a) [this.disc, this.ring, this.text].forEach((o) => o.setAlpha(a));
+    if (this.disc.alpha !== a) [this.disc, this.text].forEach((o) => o.setAlpha(a));
     return this;
   }
 
   destroy(): void {
+    this.disc.scene?.tweens.killTweensOf([this.disc, this.text]);
     this.disc.destroy();
-    this.ring.destroy();
     this.text.destroy();
   }
 }
 
-/** Dikdörtgen düğme: beyaz çerçeve, renkli zemin, yazı. Atlastaki tek pikselden yapılır. */
+/**
+ * Köşeli düğme: yuvarlak köşeli, gradyanlı, gölgeli (dokuz dilim, rengine boyanır); seçiliyken
+ * sarı çerçeve.
+ */
 export class PanelButton {
-  private readonly frame: Phaser.GameObjects.Image;
-  private readonly fill: Phaser.GameObjects.Image;
+  private readonly body: Phaser.GameObjects.NineSlice;
+  private readonly ring: Phaser.GameObjects.NineSlice;
   private readonly text: Phaser.GameObjects.Text;
 
   constructor(
@@ -79,22 +97,83 @@ export class PanelButton {
     depth: number,
     onPress: () => void,
   ) {
-    this.frame = scene.add.image(x, y, ATLAS, 'pixel').setDisplaySize(w + 8, h + 8).setDepth(depth);
-    this.fill = scene.add.image(x, y, ATLAS, 'pixel').setDisplaySize(w, h).setTint(color).setDepth(depth);
-    this.text = scene.add.text(x, y, label, textStyle(Math.round(h * 0.4))).setOrigin(0.5).setDepth(depth);
-    this.frame.setInteractive({ useHandCursor: true }).on('pointerdown', onPress);
+    const s = PANEL.slice * HD;
+    // Dokunun kenar payı (gölge) görünen kutunun dışında kalır.
+    const pad = 2 * PANEL.pad;
+    const slice = (frame: string) =>
+      scene.add
+        .nineslice(x, y, ATLAS, frame, (w + pad) * HD, (h + pad) * HD, s, s, s, s)
+        .setScale(ART_SCALE)
+        .setDepth(depth);
+    this.body = slice('panel').setTint(color);
+    this.ring = slice('panel-ring').setTint(COLOR.sun).setVisible(false);
+    this.text = scene.add.text(x, y - 1, label, textStyle(Math.round(h * 0.4))).setOrigin(0.5).setDepth(depth);
+    this.body
+      .setInteractive({
+        hitArea: new Phaser.Geom.Rectangle(PANEL.pad * HD, PANEL.pad * HD, w * HD, h * HD),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+        useHandCursor: true,
+      })
+      .on('pointerdown', () => {
+        press(scene, [
+          [this.body, ART_SCALE],
+          [this.ring, ART_SCALE],
+          [this.text, 1],
+        ]);
+        onPress();
+      });
   }
 
   /** Seçili düğmenin çerçevesi sarı. */
   setOn(on: boolean): this {
-    this.frame.setTint(on ? COLOR.sun : COLOR.white);
+    this.ring.setVisible(on);
     return this;
   }
 
   destroy(): void {
-    this.frame.destroy();
-    this.fill.destroy();
+    this.body.scene?.tweens.killTweensOf([this.body, this.ring, this.text]);
+    this.body.destroy();
+    this.ring.destroy();
     this.text.destroy();
+  }
+}
+
+/** Yarı saydam koyu, yuvarlak köşeli zemin (dokuz dilim); köşeleri düğmelerinkinden küçük. */
+export class Backing {
+  private static readonly K = 0.45;
+  readonly image: Phaser.GameObjects.NineSlice;
+
+  constructor(scene: Phaser.Scene, depth: number, color = 0x161a22, alpha = 0.62) {
+    const s = PANEL.slice * HD;
+    this.image = scene.add
+      .nineslice(0, 0, ATLAS, 'panel', s * 2, s * 2, s, s, s, s)
+      .setScale(ART_SCALE * Backing.K)
+      .setTint(color)
+      .setAlpha(alpha)
+      .setDepth(depth);
+  }
+
+  /** Görünen kutuyu (x, y, w, h) dünya biriminde yerleştirir (sol üst köşe). */
+  place(x: number, y: number, w: number, h: number): this {
+    const k = ART_SCALE * Backing.K;
+    const pad = PANEL.pad * HD * 2;
+    this.image.setSize(w / k + pad, h / k + pad).setPosition(x + w / 2, y + h / 2);
+    return this;
+  }
+
+  /** Yazının çevresine `padX`, `padY` payla oturur. */
+  fit(text: Phaser.GameObjects.Text, padX = 10, padY = 4): this {
+    const b = text.getBounds();
+    return this.place(b.x - padX, b.y - padY, b.width + 2 * padX, b.height + 2 * padY);
+  }
+
+  setVisible(v: boolean): this {
+    this.image.setVisible(v);
+    return this;
+  }
+
+  destroy(): void {
+    this.image.destroy();
   }
 }
 

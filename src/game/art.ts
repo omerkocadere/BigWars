@@ -1,7 +1,9 @@
 import type * as Phaser from 'phaser';
 import type { BuildingType } from '../core/types.ts';
-import { BUILDING_BOX, drawBuilding, drawWarrior, TIER_COUNT, WARRIOR, type Layer } from '../render/medieval.ts';
+import { BUILDING_BOX, drawBuilding, type Layer } from '../render/buildings.ts';
+import { drawWarrior, TIER_COUNT, WARRIOR } from '../render/medieval.ts';
 import { drawDigits, GLYPH_H, GLYPH_W, OUTLINE, registerDigitFont } from '../render/sprites.ts';
+import { drawArrow, drawBead, drawPanel, drawPanelRing, drawPill, drawRoundButton, drawSpark, drawStar, drawSun, PANEL, PILL, ROUND } from '../render/ui-art.ts';
 
 /**
  * Oyunun tek doku atlası, açılışta tuvale bir kez çizilir.
@@ -46,9 +48,37 @@ export const SHAPE = {
   pip: 4,
   /** Menzil dairesi dokusunun yarıçapı (ekranda menzile ölçeklenir). */
   range: 126,
+  /** Parıltı yarıçapı. */
+  spark: 6,
+  /** Seviye yıldızının dış yarıçapı. */
+  star: 5,
+  /** İlerleme boncuğunun yarıçapı (hale hariç). */
+  bead: 2.8,
 } as const;
 
-export type Frame = 'disc' | 'ring' | 'pip' | 'pixel' | 'range' | 'puff';
+/** Moral güneşinin atlasta çizildiği gövde yarıçapı. */
+export const SUN_ART = 11;
+
+export type Frame =
+  | 'disc'
+  | 'ring'
+  | 'pip'
+  | 'pixel'
+  | 'range'
+  | 'puff'
+  | 'pill-l'
+  | 'pill-m'
+  | 'pill-r'
+  | 'btn'
+  | 'btn-on'
+  | 'panel'
+  | 'panel-ring'
+  | 'sun-on'
+  | 'sun-off'
+  | 'arrow'
+  | 'spark'
+  | 'star'
+  | 'bead';
 
 const W = 1024;
 const H = 1024;
@@ -137,6 +167,50 @@ export function buildAtlas(scene: Phaser.Scene): void {
     ctx.stroke();
   });
   shape('pip', SHAPE.pip + 1, (cx, cy) => outlined(() => ctx.arc(cx, cy, SHAPE.pip * HD - 1.5 * HD, 0, Math.PI * 2)));
+
+  // Arayüz: doğal renkli ya da boyanan parçalar, 2 kat çözünürlük.
+  const piece = (w: number, h: number, ox: number, oy: number, draw: () => void) => {
+    const p = pack.place(Math.ceil(w * HD), Math.ceil(h * HD));
+    ctx.save();
+    ctx.translate(p.x + ox * HD, p.y + oy * HD);
+    ctx.scale(HD, HD);
+    ctx.lineJoin = 'round';
+    draw();
+    ctx.restore();
+    return p;
+  };
+  // Rozet: kapsül çizilir, sol uç / tek sütunluk orta / sağ uç olarak kesilir. Orta sütun yana uzar.
+  const pillW = PILL.h + 4;
+  const pill = piece(pillW, PILL.h, 0, 0, () => drawPill(ctx, pillW));
+  const cap = (PILL.h / 2) * HD;
+  tex.add('pill-l', 0, pill.x, pill.y, cap, PILL.h * HD);
+  tex.add('pill-m', 0, pill.x + (pillW / 2) * HD - 1, pill.y, 2, PILL.h * HD);
+  tex.add('pill-r', 0, pill.x + pillW * HD - cap, pill.y, cap, PILL.h * HD);
+  const round = (ROUND.r + ROUND.pad) * 2;
+  for (const on of [false, true]) {
+    const p = piece(round, round, round / 2, round / 2, () => drawRoundButton(ctx, on));
+    tex.add(on ? 'btn-on' : 'btn', 0, p.x, p.y, round * HD, round * HD);
+  }
+  const panel = PANEL.w + 2 * PANEL.pad;
+  for (const [name, draw] of [['panel', drawPanel], ['panel-ring', drawPanelRing]] as const) {
+    const p = piece(panel, panel, 0, 0, () => draw(ctx));
+    tex.add(name, 0, p.x, p.y, panel * HD, panel * HD);
+  }
+  const sun = Math.ceil(SUN_ART * 1.5 + 2) * 2;
+  for (const on of [false, true]) {
+    const p = piece(sun, sun, sun / 2, sun / 2, () => drawSun(ctx, SUN_ART, on));
+    tex.add(on ? 'sun-on' : 'sun-off', 0, p.x, p.y, sun * HD, sun * HD);
+  }
+  const star = SHAPE.star * 2 + 2;
+  const sp = piece(star, star, star / 2, star / 2, () => drawStar(ctx, SHAPE.star));
+  tex.add('star', 0, sp.x, sp.y, star * HD, star * HD);
+  const bead = Math.ceil(SHAPE.bead * 3.6) + 2;
+  const bp = piece(bead, bead, bead / 2, bead / 2, () => drawBead(ctx, SHAPE.bead));
+  tex.add('bead', 0, bp.x, bp.y, bead * HD, bead * HD);
+  const arrow = piece(20, 8, 10, 4, () => drawArrow(ctx));
+  tex.add('arrow', 0, arrow.x, arrow.y, 20 * HD, 8 * HD);
+  const spark = piece(SHAPE.spark * 2 + 2, SHAPE.spark * 2 + 2, SHAPE.spark + 1, SHAPE.spark + 1, () => drawSpark(ctx, SHAPE.spark));
+  tex.add('spark', 0, spark.x, spark.y, (SHAPE.spark * 2 + 2) * HD, (SHAPE.spark * 2 + 2) * HD);
 
   const px = pack.place(8, 8);
   ctx.fillStyle = '#ffffff';
