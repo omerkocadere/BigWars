@@ -28,14 +28,20 @@ const BAR = { x: 440, y: 16, w: 400, h: 18 } as const;
 /** Halka menü: düğme yarıçapı, binadan uzaklık, düğmeler arası açı (radyan). */
 const MENU = { button: 38, ring: 98, step: 0.88 } as const;
 /**
- * Güneşler: tek satır büyük (r, gap). Bir yanda birden çok satır varsa senin satırın büyük kalır,
- * diğerleri küçük ve sıkı dizilir; rakip satırları köşedeki binanın üstüne binmesin diye içeride başlar.
+ * Oyuncu kartları: her oyuncu kendi üssüne en yakın köşede. Boyut, kenar boşluğu, satırlar,
+ * güneşlerin yarıçapı ve aralığı.
  */
-const SUN = { r: 11, gap: 30, x: 94, small: 8, smallGap: 22, smallRowGap: 20, smallTop: 20, enemyX: 150 } as const;
-/** Sağ alttaki rakip satırları: birden çok rakipte küçük yazı. */
-const ENEMY_STATS = { size: 16, smallSize: 13, gap: 24, smallGap: 18 } as const;
-/** Sol üstteki menü düğmesi. */
-const PAUSE = { x: 38, y: 38, r: 27 } as const;
+export const CARD = { w: 268, h: 60, margin: 10, top: 18, bottom: 43, sunR: 7.5, sunGap: 19 } as const;
+/** Menü düğmesi: üst çubuğun solunda (sol üst köşe kartın). */
+const PAUSE = { x: 318, y: 34, r: 24 } as const;
+
+/** Köşeler: kartın sol üstü ve köşenin kendisi (oyuncunun üssüne uzaklık için). Sıra eşitlikte seçilir. */
+const CORNERS = [
+  { x: CARD.margin, y: VIEW.h - CARD.margin - CARD.h, cx: 0, cy: VIEW.h },
+  { x: VIEW.w - CARD.margin - CARD.w, y: VIEW.h - CARD.margin - CARD.h, cx: VIEW.w, cy: VIEW.h },
+  { x: CARD.margin, y: CARD.margin, cx: 0, cy: 0 },
+  { x: VIEW.w - CARD.margin - CARD.w, y: CARD.margin, cx: VIEW.w, cy: 0 },
+] as const;
 
 /** Bina menüsündeki bir seçenek. */
 interface MenuItem {
@@ -49,12 +55,15 @@ interface MenuButton {
   readonly button: RoundButton;
 }
 
-/** Moral güneşi sırası: bir oyuncunun güneşleri, ilerleme çubuğu ve renk işareti. */
-interface SunRow {
+/** Bir oyuncunun köşe kartı: adı ve asker aşaması, moral güneşleri, saldırı/savunma/hız. */
+interface PlayerCard {
   readonly player: PlayerId;
+  readonly name: Phaser.GameObjects.Text;
+  readonly stats: Phaser.GameObjects.Text;
   readonly suns: Phaser.GameObjects.Image[];
   readonly progress: Phaser.GameObjects.Image;
-  readonly r: number;
+  readonly parts: Array<{ setAlpha(a: number): unknown }>;
+  dimmed: boolean;
 }
 
 /** Ekran üstü bilgiler ve düğmeler. Çekirdeği yalnızca okur; değişiklikler komutla gider. */
@@ -71,15 +80,11 @@ export class Hud {
   private readonly handlers: HudHandlers;
   /** Üst çubukta oyuncu başına bir parça: önce sen ve müttefikler, sonra rakipler. */
   private readonly segments: Array<{ player: PlayerId; image: Phaser.GameObjects.Image }>;
-  private readonly sunRows: SunRow[];
+  private readonly cards: PlayerCard[];
+  private readonly colors: PlayerColors;
   private readonly youTotal: Phaser.GameObjects.BitmapText;
   private readonly enemyTotal: Phaser.GameObjects.BitmapText;
   private readonly clock: Phaser.GameObjects.BitmapText;
-  private readonly stats: Phaser.GameObjects.Text;
-  private readonly statsBack: Backing;
-  /** Sağ altta rakip başına bir satır. */
-  private readonly enemyStats: Array<{ player: PlayerId; text: Phaser.GameObjects.Text }>;
-  private readonly enemyBack: Backing;
   private readonly infoBack: Backing;
   private readonly percentButtons: Array<{ p: SendPercent; button: RoundButton }>;
   private readonly info: Phaser.GameObjects.Text;
@@ -96,6 +101,7 @@ export class Hud {
     this.world = world;
     this.you = you;
     this.handlers = handlers;
+    this.colors = colors;
     const ids = world.players.filter((p) => p.id !== NEUTRAL).map((p) => p.id);
     this.friends = [you, ...ids.filter((id) => id !== you && world.isAlly(id, you))];
     this.enemies = ids.filter((id) => !world.friendly(id, you));
@@ -119,58 +125,13 @@ export class Hud {
     pixel(BAR.x, BAR.y, BAR.w, BAR.h * 0.42, COLOR.white).setAlpha(0.28);
     pixel(BAR.x, BAR.y + BAR.h * 0.7, BAR.w, BAR.h * 0.3, 0x000000).setAlpha(0.18);
 
-    // Moral güneşleri: solda sen ve müttefiklerin, sağda rakipler; ilk satır büyük, diğerleri küçük.
-    const sunCount = world.rules.morale.levels.length - 1;
-    const top = BAR.y + BAR.h / 2;
-    const row = (player: PlayerId, side: 1 | -1, index: number): SunRow => {
-      const many = (side === 1 ? this.friends : this.enemies).length > 1;
-      const big = side === 1 ? index === 0 : !many;
-      const r = big ? SUN.r : SUN.small;
-      const gap = big ? SUN.gap : SUN.smallGap;
-      // Sol: senin büyük satırın altında müttefikler. Sağ: tek rakip büyük, birden çoksa hepsi küçük.
-      const y = side === 1 ? top + index * (SUN.r + SUN.small + 9) : many ? SUN.smallTop + index * SUN.smallRowGap : top;
-      const x0 = side === 1 ? SUN.x : W - (many ? SUN.enemyX : SUN.x);
-      const suns = Array.from({ length: sunCount }, (_, i) =>
-        add
-          .image(x0 + side * i * gap, y, ATLAS, 'sun-off')
-          .setScale((ART_SCALE * r) / SUN_ART)
-          .setDepth(DEPTH.hud),
-      );
-      // İkiden çok oyuncuda her satırın başında oyuncunun rengi.
-      if (this.friends.length + this.enemies.length > 2) {
-        add
-          .image(x0 - side * (r + 10), y, ATLAS, 'disc')
-          .setScale((ART_SCALE * 5) / SHAPE.disc)
-          .setTint(colors.of(player))
-          .setDepth(DEPTH.hud);
-      }
-      const progress = pixel(0, y + r + 3, 0, 3, COLOR.sun);
-      return { player, suns, progress, r };
-    };
-    this.sunRows = [...this.friends.map((p, i) => row(p, 1, i)), ...this.enemies.map((p, i) => row(p, -1, i))];
+    this.cards = assignCorners(world).map(({ player, corner }) => this.card(player, corner.x, corner.y));
 
     const digits = (x: number, y: number, size: number, ox: number) =>
       add.bitmapText(x, y, DIGIT_FONT, '', size).setLetterSpacing(-6).setOrigin(ox, 0.5).setDepth(DEPTH.hud);
     this.youTotal = digits(BAR.x - 10, BAR.y + BAR.h / 2 + 1, DIGIT_SIZE * 1.3, 1);
     this.enemyTotal = digits(BAR.x + BAR.w + 10, BAR.y + BAR.h / 2 + 1, DIGIT_SIZE * 1.3, 0);
     this.clock = digits(W / 2, BAR.y + BAR.h + 15, DIGIT_SIZE * 0.85, 0.5).setTint(0xb8bcc8);
-    this.statsBack = new Backing(scene, DEPTH.hud);
-    this.stats = add
-      .text(20, H - 12, '', { ...textStyle(16, colors.text[you]), align: 'left' })
-      .setOrigin(0, 1)
-      .setDepth(DEPTH.hud);
-    const many = this.enemies.length > 1;
-    const statSize = many ? ENEMY_STATS.smallSize : ENEMY_STATS.size;
-    const statGap = many ? ENEMY_STATS.smallGap : ENEMY_STATS.gap;
-    // Birden çok rakip satırı tek zeminde.
-    this.enemyBack = new Backing(scene, DEPTH.hud);
-    this.enemyStats = this.enemies.map((player, i) => ({
-      player,
-      text: add
-        .text(W - 20, H - 12 - (this.enemies.length - 1 - i) * statGap, '', { ...textStyle(statSize, colors.text[player]), align: 'right' })
-        .setOrigin(1, 1)
-        .setDepth(DEPTH.hud),
-    }));
     new RoundButton(scene, PAUSE.x, PAUSE.y, PAUSE.r, 'II', 18, DEPTH.hud, () => handlers.pause());
 
     this.percentButtons = [...SEND_PERCENTS].reverse().map((p, i) => ({
@@ -186,10 +147,43 @@ export class Hud {
     this.tierNote = add.text(W / 2, 104, '', textStyle(26, CSS.sunText)).setOrigin(0.5).setDepth(DEPTH.overlay).setAlpha(0);
   }
 
+  /** Köşe kartı: yarı saydam zemin, renk işareti ve ad, sağda güneşler, altta çarpanlar. */
+  private card(player: PlayerId, x: number, y: number): PlayerCard {
+    const add = this.scene.add;
+    const back = new Backing(this.scene, DEPTH.hud, 0x141820, 0.7).place(x, y, CARD.w, CARD.h);
+    const disc = add
+      .image(x + 15, y + CARD.top, ATLAS, 'disc')
+      .setScale((ART_SCALE * 6.5) / SHAPE.disc)
+      .setTint(this.colors.of(player))
+      .setDepth(DEPTH.hud);
+    const name = add
+      .text(x + 27, y + CARD.top, '', { ...textStyle(15, this.colors.text[player]), align: 'left' })
+      .setOrigin(0, 0.5)
+      .setDepth(DEPTH.hud);
+    const count = this.world.rules.morale.levels.length - 1;
+    const right = x + CARD.w - 14;
+    const suns = Array.from({ length: count }, (_, i) =>
+      add
+        .image(right - (count - 1 - i) * CARD.sunGap, y + CARD.top, ATLAS, 'sun-off')
+        .setScale((ART_SCALE * CARD.sunR) / SUN_ART)
+        .setDepth(DEPTH.hud),
+    );
+    const progress = add
+      .image(0, y + CARD.top + CARD.sunR + 3, ATLAS, 'pixel')
+      .setOrigin(0)
+      .setTint(COLOR.sun)
+      .setDepth(DEPTH.hud);
+    const stats = add
+      .text(x + 12, y + CARD.bottom, '', { ...textStyle(13, CSS.text), align: 'left' })
+      .setOrigin(0, 0.5)
+      .setDepth(DEPTH.hud);
+    return { player, name, stats, suns, progress, parts: [back, disc, name, stats, ...suns], dimmed: false };
+  }
+
   update(): void {
     this.drawBar();
     this.updatePercent();
-    this.updateStats();
+    this.updateCards();
     this.updateTier();
     this.updateMenu();
     this.updateInfo();
@@ -212,27 +206,6 @@ export class Hud {
     this.setText(this.enemyTotal, String(Math.floor(all - mine)));
     const s = Math.floor(w.tick / w.rules.ticksPerSecond);
     this.setText(this.clock, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-    for (const row of this.sunRows) this.drawSuns(row);
-  }
-
-  /** Moral güneşleri: dolu = kazanılmış, sıradaki güneşin altında ilerleme çubuğu (K9.2). Elenen soluk. */
-  private drawSuns(row: SunRow): void {
-    const p = this.world.players[row.player];
-    const levels = this.world.rules.morale.levels;
-    row.suns.forEach((sun, i) => {
-      const earned = i < p.level;
-      const frame = earned ? 'sun-on' : 'sun-off';
-      if (sun.frame.name !== frame) sun.setFrame(frame);
-      sun.setAlpha(!p.alive ? 0.25 : 1);
-    });
-    const next = row.suns[p.level];
-    if (!next || !p.alive) {
-      row.progress.setVisible(false); // tüm güneşler dolu ya da oyuncu elendi
-      return;
-    }
-    const from = levels[p.level].threshold;
-    const done = Math.max(0, Math.min(1, (p.points - from) / (levels[p.level + 1].threshold - from)));
-    row.progress.setVisible(done > 0).setPosition(next.x - row.r, row.progress.y).setDisplaySize(row.r * 2 * done, 3);
   }
 
   private updatePercent(): void {
@@ -242,31 +215,37 @@ export class Hud {
     for (const b of this.percentButtons) b.button.setOn(b.p === this.percent);
   }
 
-  /** Alt köşeler: senin (sol) ve rakiplerin (sağ) savunma, saldırı, hız çarpanları (moral × demirhane). */
-  private updateStats(): void {
-    if (this.setText(this.stats, this.statLine(this.you))) this.statsBack.fit(this.stats);
-    let changed = false;
-    for (const e of this.enemyStats) {
-      const alive = this.world.players[e.player].alive;
-      changed = this.setText(e.text, alive ? this.statLine(e.player) : 'Elendi') || changed;
-    }
-    if (changed && this.enemyStats.length > 0) {
-      // Bütün rakip satırlarını kapsayan zemin.
-      const boxes = this.enemyStats.map((e) => e.text.getBounds());
-      const left = Math.min(...boxes.map((b) => b.x));
-      const top = Math.min(...boxes.map((b) => b.y));
-      const right = Math.max(...boxes.map((b) => b.right));
-      const bottom = Math.max(...boxes.map((b) => b.bottom));
-      this.enemyBack.place(left - 10, top - 4, right - left + 20, bottom - top + 8);
-    }
-  }
-
-  private statLine(player: PlayerId): string {
+  /**
+   * Köşe kartları: moral güneşleri (dolu = kazanılmış, sıradakinin altında ilerleme, K9.2) ve
+   * oyuncunun saldırı, savunma, hız çarpanları (moral × demirhane). Elenen oyuncunun kartı soluk.
+   */
+  private updateCards(): void {
     const w = this.world;
+    const levels = w.rules.morale.levels;
     const pct = (v: number) => `%${Math.round(v * 100)}`;
-    const speed = w.rules.morale.levels[w.players[player].level].speed;
-    const tier = TIER_NAMES[tierFor(w.forgeCount(player))];
-    return `${tier}   Savunma ${pct(w.playerDefense(player))}   Saldırı ${pct(w.attackMultiplier(player))}   Hız ${pct(speed)}`;
+    for (const c of this.cards) {
+      const p = w.players[c.player];
+      c.suns.forEach((sun, i) => {
+        const frame = i < p.level ? 'sun-on' : 'sun-off';
+        if (sun.frame.name !== frame) sun.setFrame(frame);
+      });
+      const tier = TIER_NAMES[tierFor(w.forgeCount(c.player))];
+      this.setText(c.name, `${this.colors.names[c.player]} · ${p.alive ? tier : 'Elendi'}`);
+      const speed = levels[p.level].speed;
+      this.setText(c.stats, `Saldırı ${pct(w.attackMultiplier(c.player))}  Savunma ${pct(w.playerDefense(c.player))}  Hız ${pct(speed)}`);
+      if (!p.alive && !c.dimmed) {
+        c.dimmed = true;
+        for (const part of c.parts) part.setAlpha(0.35);
+      }
+      const next = c.suns[p.level];
+      if (!next || !p.alive) {
+        c.progress.setVisible(false); // tüm güneşler dolu ya da oyuncu elendi
+        continue;
+      }
+      const from = levels[p.level].threshold;
+      const done = Math.max(0, Math.min(1, (p.points - from) / (levels[p.level + 1].threshold - from)));
+      c.progress.setVisible(done > 0).setPosition(next.x - CARD.sunR, c.progress.y).setDisplaySize(CARD.sunR * 2 * done, 2.5);
+    }
   }
 
   /** Demirhane alınca ya da kaybedilince askerlerinin yeni aşamasını kısa süre gösterir. */
@@ -429,12 +408,53 @@ export class Hud {
     o.button(cx, H / 2 + 190, 320, 60, 'Ana menü', COLOR.panel, () => this.handlers.mainMenu());
   }
 
+  /** Kısa süre (x, y)'de beliren ve yükselerek sönen yazı: uyarı ya da bilgi. */
+  flash(x: number, y: number, text: string, color: string = CSS.text): void {
+    const t = this.scene.add.text(x, y, text, textStyle(18, color)).setOrigin(0.5).setDepth(DEPTH.overlay);
+    this.scene.tweens.add({ targets: t, y: y - 26, alpha: 0, delay: 600, duration: 700, onComplete: () => t.destroy() });
+  }
+
   /** Yazı değiştiyse yazar ve `true` döner. */
   private setText(t: Phaser.GameObjects.Text | Phaser.GameObjects.BitmapText, s: string): boolean {
     if (t.text === s) return false;
     t.setText(s);
     return true;
   }
+}
+
+/**
+ * Her oyuncuya üssüne (haritadaki ilk binasına) en yakın boş köşe. Üssü köşeye en yakın olan önce
+ * seçer; eşit uzaklıkta CORNERS sırası (sol alt, sağ alt, sol üst, sağ üst).
+ */
+export function assignCorners(world: World): Array<{ player: PlayerId; corner: (typeof CORNERS)[number] }> {
+  const homes = world.players
+    .filter((p) => p.id !== NEUTRAL)
+    .map((p) => {
+      const home = world.map.buildings.find((b) => b.owner === p.id) ?? { x: VIEW.w / 2, y: VIEW.h / 2 };
+      const order = CORNERS.map((c, i) => ({ c, i, d: Math.hypot(c.cx - home.x, c.cy - home.y) })).sort((a, b) => a.d - b.d || a.i - b.i);
+      return { player: p.id, order };
+    })
+    .sort((a, b) => a.order[0].d - b.order[0].d || a.player - b.player);
+  const taken = new Set<number>();
+  const out: Array<{ player: PlayerId; corner: (typeof CORNERS)[number] }> = [];
+  for (const h of homes) {
+    const pick = h.order.find((o) => !taken.has(o.i));
+    if (!pick) continue;
+    taken.add(pick.i);
+    out.push({ player: h.player, corner: pick.c });
+  }
+  return out.sort((a, b) => a.player - b.player);
+}
+
+/** Bina şu an yükseltilebilir mi (K4.1, K11); değilse kısa sebep. */
+export function upgradeBlocker(world: World, you: PlayerId, b: Building): string | null {
+  if (b.owner !== you) return 'Senin binan değil';
+  if (b.type === 'forge') return 'Demirhane yükseltilmez';
+  if (b.task) return 'Bina meşgul';
+  const table = b.type === 'village' ? world.rules.village : world.rules.tower;
+  if (b.level >= table.maxUpgradeLevel) return 'En üst seviye';
+  const cost = table.levels[b.level].upgradeCost;
+  return b.units < cost ? `${cost} asker gerek` : null;
 }
 
 /** Kendi binan için menü seçenekleri: yükselt ve diğer iki türe dönüştür (K4). */

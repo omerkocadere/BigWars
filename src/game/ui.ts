@@ -142,8 +142,10 @@ export class PanelButton {
 export class Backing {
   private static readonly K = 0.45;
   readonly image: Phaser.GameObjects.NineSlice;
+  private readonly alpha: number;
 
   constructor(scene: Phaser.Scene, depth: number, color = 0x161a22, alpha = 0.62) {
+    this.alpha = alpha;
     const s = PANEL.slice * HD;
     this.image = scene.add
       .nineslice(0, 0, ATLAS, 'panel', s * 2, s * 2, s, s, s, s)
@@ -169,6 +171,12 @@ export class Backing {
 
   setVisible(v: boolean): this {
     this.image.setVisible(v);
+    return this;
+  }
+
+  /** Saydamlığı kurulurken verilenle çarpar (1 = ilk hâli). */
+  setAlpha(k: number): this {
+    this.image.setAlpha(this.alpha * k);
     return this;
   }
 

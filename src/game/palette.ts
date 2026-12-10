@@ -34,10 +34,22 @@ export const CSS = {
 } as const;
 
 /** Oyuncu renkleri; maç başında bir kez kurulur. İndeks = oyuncu kimliği (0 tarafsız). */
+/** Renklerin oyuncu adı olarak okunuşu (köşe kartlarında). */
+const COLOR_NAMES: ReadonlyMap<number, string> = new Map([
+  [COLOR.you, 'Mavi'],
+  [COLOR.ally, 'Turkuaz'],
+  [COLOR.enemies[0], 'Turuncu'],
+  [COLOR.enemies[1], 'Mor'],
+  [COLOR.enemies[2], 'Yeşil'],
+  [COLOR.teamEnemies[1], 'Kırmızı'],
+]);
+
 export class PlayerColors {
   readonly fill: number[];
   /** Koyu zeminde okunacak açık ton (yazılar için, CSS). */
   readonly text: string[];
+  /** Oyuncunun ekrandaki adı: sen "Sen", diğerleri rengiyle. */
+  readonly names: string[];
 
   constructor(world: World, you: PlayerId) {
     this.fill = [COLOR.neutral];
@@ -50,6 +62,7 @@ export class PlayerColors {
       else this.fill.push(list[enemy++ % list.length]);
     }
     this.text = this.fill.map((c) => toCss(lighten(c, 0.45)));
+    this.names = this.fill.map((c, id) => (id === you ? 'Sen' : (COLOR_NAMES.get(c) ?? `Oyuncu ${id}`)));
   }
 
   of(owner: PlayerId): number {

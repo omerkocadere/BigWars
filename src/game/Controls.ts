@@ -9,6 +9,8 @@ export interface ControlHandlers {
   send(from: number[], to: number): void;
   /** Kendi binana kısa dokunuş: bina menüsü. */
   tapOwn(building: number): void;
+  /** Kendi binana çift dokunuş: yükselt. */
+  doubleTapOwn(building: number): void;
   /** Basılı tutma ya da başkasının binasına dokunuş: bilgi; null kapatır. */
   inspect(building: number | null): void;
   /** Boş yere dokunuş: açık menüleri kapat. */
@@ -22,6 +24,8 @@ const PASS_RADIUS = 38;
 /** Bu kadar kayan dokunuş artık sürüklemedir. */
 const DRAG_SLOP = 14;
 const HOLD_MS = 450;
+/** Aynı binaya bu süre içinde ikinci dokunuş çift dokunuştur (ms). */
+const DOUBLE_TAP_MS = 320;
 
 /**
  * Dokunmatik kontroller (MVP planı §2.3):
@@ -32,6 +36,7 @@ const HOLD_MS = 450;
  *   Seçim kalır, başka hedeflere de basılabilir. Birinci parmak kalkınca ayrıca gönderim olmaz.
  * - Yüzde düğmeleri başka parmakla her an değişir; gönderim o anki yüzdeyle yapılır.
  * - Kısa dokunuş: kendi binanda menü; başka binada bilgi.
+ * - Kendi binana çift dokunuş: yükselt.
  * - Basılı tut: bilgi (seçim bozulmaz; parmağı kaydırınca sürüklemeye döner).
  */
 export class Controls implements SelectionState {
@@ -60,6 +65,8 @@ export class Controls implements SelectionState {
   private moved = false;
   private held = false;
   private holdTimer: Phaser.Time.TimerEvent | null = null;
+  /** Son kısa dokunulan kendi binan ve zamanı (çift dokunuş için). */
+  private lastTap: { id: number; at: number } | null = null;
 
   constructor(scene: Phaser.Scene, world: World, you: PlayerId, handlers: ControlHandlers) {
     this.scene = scene;
@@ -193,7 +200,14 @@ export class Controls implements SelectionState {
       const from = target ? sources.filter((id) => id !== target.id) : [];
       if (target && from.length > 0) this.handlers.send(from, target.id);
     } else if (start && start.owner === this.you) {
-      this.handlers.tapOwn(start.id);
+      const now = this.scene.time.now;
+      if (this.lastTap && this.lastTap.id === start.id && now - this.lastTap.at <= DOUBLE_TAP_MS) {
+        this.lastTap = null;
+        this.handlers.doubleTapOwn(start.id);
+      } else {
+        this.lastTap = { id: start.id, at: now };
+        this.handlers.tapOwn(start.id);
+      }
     } else if (start) {
       this.handlers.inspect(start.id);
     } else {

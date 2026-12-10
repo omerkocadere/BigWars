@@ -12,7 +12,7 @@ import { buildAtlas } from './art.ts';
 import { addGround, roadsOf } from './ground.ts';
 import type { GameConfig } from './config.ts';
 import { Controls } from './Controls.ts';
-import { Hud } from './Hud.ts';
+import { Hud, upgradeBlocker } from './Hud.ts';
 import { CSS, PlayerColors } from './palette.ts';
 import { DEPTH, fitView, VIEW } from './layout.ts';
 import type { MatchStart } from './MenuScene.ts';
@@ -131,6 +131,14 @@ export class GameScene extends Phaser.Scene {
       },
       // Aynı binaya yine dokunmak menüyü kapatır; başka binaya dokunmak onun menüsünü açar.
       tapOwn: (id) => (this.hud.menuTarget === id ? this.hud.closeMenu() : this.hud.openMenu(id)),
+      // Çift dokunuş yükseltir; olmuyorsa binanın üstünde sebebi yazar.
+      doubleTapOwn: (id) => {
+        this.hud.closeMenu();
+        const b = this.world.buildings[id];
+        const why = upgradeBlocker(this.world, this.you, b);
+        if (why) this.hud.flash(b.x, b.y - 44, why, CSS.dim);
+        else this.issue({ kind: 'upgrade', player: this.you, building: id });
+      },
       inspect: (id) => this.hud.showInfo(id),
       tapEmpty: () => {
         this.hud.closeMenu();
