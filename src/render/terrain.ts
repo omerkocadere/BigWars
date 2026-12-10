@@ -4,7 +4,9 @@
  * Işık sol üstten; gölgeler sağ alta düşer. `random` tohumlu: aynı harita hep aynı görünür.
  * Renkler ve süs sayıları temadan gelir (yaz, sonbahar, kış, bozkır).
  */
+import type { Relief } from '../core/types.ts';
 import { fill, line, linear, radial, softShadow, type Ctx } from './paint.ts';
+import { insideRelief, nearReliefEdge, reliefOutline } from './relief.ts';
 
 export interface GroundSpot {
   readonly x: number;
@@ -56,6 +58,8 @@ export interface Theme {
   readonly reed: readonly [string, string, string];
   /** Kıyı toprağı. */
   readonly shore: RGB;
+  /** Yayla yamacı: üst ve alt renk, kenar çizgisi. */
+  readonly cliff: { readonly top: RGB; readonly bottom: RGB; readonly line: string };
   /** Işık: sol üst ılık parıltı ve sağ alt / kenar gölgesi (r,g,b). */
   readonly sun: string;
   readonly shade: string;
@@ -85,6 +89,7 @@ const MEADOW: Theme = {
   lily: '#4f8a3c',
   reed: ['#3d6a2c', '#4f7f36', '#6b4a2a'],
   shore: [120, 104, 66],
+  cliff: { top: [150, 128, 92], bottom: [92, 74, 52], line: 'rgba(42,30,18,0.75)' },
   sun: '255,244,200',
   shade: '0,25,10',
   vignette: 0.42,
@@ -116,6 +121,7 @@ export const THEMES = {
     water: ['#2c5f70', '#3a7686', '#5a95a0'],
     lily: '#8a8a3c',
     reed: ['#7a6a32', '#8e7c3a', '#5a3a1e'],
+    cliff: { top: [156, 122, 84], bottom: [96, 68, 44], line: 'rgba(48,28,14,0.75)' },
     sun: '255,222,160',
     shade: '40,20,5',
   },
@@ -143,6 +149,7 @@ export const THEMES = {
     lily: null,
     reed: ['#8a7a52', '#9c8a5c', '#6a5030'],
     shore: [150, 150, 158],
+    cliff: { top: [150, 160, 176], bottom: [86, 96, 116], line: 'rgba(30,36,52,0.75)' },
     sun: '255,255,255',
     shade: '20,40,70',
     vignette: 0.36,
@@ -168,6 +175,7 @@ export const THEMES = {
     water: ['#2f7a86', '#45a0a8', '#6cc0c0'],
     reed: ['#6a7a3a', '#7a8a40', '#6b4a2a'],
     shore: [150, 126, 80],
+    cliff: { top: [206, 150, 96], bottom: [138, 86, 50], line: 'rgba(70,36,16,0.75)' },
     sun: '255,236,190',
     shade: '50,30,10',
     vignette: 0.38,
@@ -189,6 +197,7 @@ export function drawGround(
   avoid: readonly GroundRect[] = [],
   roads: readonly Road[] = [],
   theme: Theme = MEADOW,
+  relief: readonly Relief[] = [],
 ): void {
   const r = (a: number, b: number) => a + (b - a) * random();
   const roadDist = (x: number, y: number) => {
@@ -207,28 +216,32 @@ export function drawGround(
   const spotDist = (x: number, y: number) => spots.reduce((m, s) => Math.min(m, Math.hypot(s.x - x, s.y - y)), Infinity);
   const inHud = (x: number, y: number, pad: number) =>
     avoid.some(([ax, ay, aw, ah]) => x > ax - pad && x < ax + aw + pad && y > ay - pad && y < ay + ah + pad);
-  // Süs için boş yer: binalardan, yollardan ve arayüzden uzak.
+  // Yamaçta ve çukur kenarında süs olmaz.
+  const steady = (x: number, y: number, pad: number) => !relief.some((rl) => nearReliefEdge(rl, x, y, pad));
+  // Süs için boş yer: binalardan, yollardan, arayüzden ve yamaçlardan uzak.
   const free = (x: number, y: number, spot: number, road: number, hud = 10) =>
-    spotDist(x, y) > spot && roadDist(x, y) > road && !inHud(x, y, hud);
+    spotDist(x, y) > spot && roadDist(x, y) > road && !inHud(x, y, hud) && steady(x, y, 8);
 
   grass(ctx, w, h, random, theme);
+  drawRelief(ctx, relief, theme);
   for (const s of spots) plaza(ctx, s.x, s.y, random, theme);
   for (const p of roads) road(ctx, p, random, theme);
-  pond(ctx, w, h, random, theme, (x, y, rad) => free(x, y, rad + 70, rad + 30, 20) && x > rad + 20 && x < w - rad - 20 && y > rad + 20 && y < h - rad - 20);
+  const dry = (x: number, y: number, rad: number) => !relief.some((rl) => insideRelief(rl, x, y, 1 + (rad + 24) / Math.min(rl.rx, rl.ry)) || nearReliefEdge(rl, x, y, rad + 16));
+  pond(ctx, w, h, random, theme, (x, y, rad) => free(x, y, rad + 70, rad + 30, 20) && dry(x, y, rad) && x > rad + 20 && x < w - rad - 20 && y > rad + 20 && y < h - rad - 20);
 
   // Ot öbekleri, dökülmüş yapraklar ve çiçek kümeleri (yolun ve meydanın üstüne değil).
   ctx.lineCap = 'round';
   for (let i = 0; i < theme.tufts; i++) {
     const x = r(0, w);
     const y = r(0, h);
-    if (spotDist(x, y) < 40 || roadDist(x, y) < 8) continue;
+    if (spotDist(x, y) < 40 || roadDist(x, y) < 8 || !steady(x, y, 2)) continue;
     tuft(ctx, x, y, r(0.8, 1.3), random, theme);
   }
   if (theme.litter.length > 0) {
     for (let i = 0; i < 700; i++) {
       const x = r(0, w);
       const y = r(0, h);
-      if (spotDist(x, y) < 30 || roadDist(x, y) < 5) continue;
+      if (spotDist(x, y) < 30 || roadDist(x, y) < 5 || !steady(x, y, 1)) continue;
       leaf(ctx, x, y, theme.litter[Math.floor(random() * theme.litter.length)], random);
     }
   }
@@ -260,7 +273,7 @@ export function drawGround(
     const edge = random() < 0.75;
     const x = edge ? (random() < 0.5 ? r(-10, 70) : r(w - 70, w + 10)) : r(40, w - 40);
     const y = edge ? r(-10, h + 10) : r(40, h - 40);
-    if (!free(x, y, 88, 34, 4)) continue;
+    if (!free(x, y, 88, 34, 4) || !steady(x, y, 14)) continue;
     if (trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 22)) continue;
     trees.push([x, y, r(0.85, 1.25), random() < theme.pineShare]);
   }
@@ -308,6 +321,149 @@ function grass(ctx: Ctx, w: number, h: number, random: () => number, theme: Them
   });
   layer(90, 0.35, () => mix(g0.dark, g0.light, random()));
   layer(360, 0.16, () => mix(g0.dark, g0.light, random()));
+}
+
+/** Şeklin yolunu açar. */
+function outlinePath(ctx: Ctx, pts: readonly number[], dx = 0): void {
+  ctx.beginPath();
+  ctx.moveTo(pts[0] + dx, pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i] + dx, pts[i + 1]);
+  ctx.closePath();
+}
+
+/**
+ * Yükseltiler: yaylalar (kayalık yamaç, üstü yine çimen) ve çukurlar. Yaylanın üstü, çimen
+ * katmanının bir kopyasından basılır; kuzeydekiler önce çizilir, öndeki arkadakini örter.
+ */
+function drawRelief(ctx: Ctx, list: readonly Relief[], theme: Theme): void {
+  if (list.length === 0) return;
+  const base = document.createElement('canvas');
+  base.width = ctx.canvas.width;
+  base.height = ctx.canvas.height;
+  base.getContext('2d')!.drawImage(ctx.canvas, 0, 0);
+  const sorted = [...list].sort((a, b) => a.y + a.ry - (b.y + b.ry));
+  for (const r of sorted) {
+    if (r.h > 0) plateau(ctx, base, r, theme);
+    else hollow(ctx, base, r, theme);
+  }
+}
+
+/** Çimen kopyasını verilen şekillerin kesişimine basar. */
+function stamp(ctx: Ctx, base: HTMLCanvasElement, shapes: ReadonlyArray<readonly number[]>): void {
+  ctx.save();
+  for (const pts of shapes) {
+    outlinePath(ctx, pts);
+    ctx.clip();
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(base, 0, 0);
+  ctx.restore();
+}
+
+const mixRgb = (a: RGB, b: RGB, t: number): string =>
+  `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+
+/** Yayla: sağ alta gölge, üstten alta koyulaşan kayalık yamaç, katman çizgileri, çimenli üst. */
+function plateau(ctx: Ctx, base: HTMLCanvasElement, r: Relief, theme: Theme): void {
+  const h = r.h;
+  const { cliff } = theme;
+  const scale = Math.hypot(ctx.getTransform().a, ctx.getTransform().b);
+  ctx.save();
+  ctx.filter = `blur(${(5 * scale).toFixed(1)}px)`;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  outlinePath(ctx, reliefOutline(r, h + 5), h * 0.45);
+  ctx.fill();
+  ctx.restore();
+  // Yamaç: şekil aşağı doğru kat kat; alttaki kat koyu, üstteki açık.
+  for (let k = h; k > 0; k -= 1) {
+    ctx.fillStyle = mixRgb(cliff.top, cliff.bottom, k / h);
+    outlinePath(ctx, reliefOutline(r, k));
+    ctx.fill();
+  }
+  // Kaya katmanları ve yamacın dibi.
+  for (const f of [0.4, 0.72]) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    ctx.lineWidth = 1;
+    outlinePath(ctx, reliefOutline(r, h * f));
+    ctx.stroke();
+  }
+  // Kaya dokusu: güneye bakan yamaçta dikey çatlaklar ve açık damarlar, eteğinde dökülmüş taşlar.
+  const rim = reliefOutline(r, 0, 160);
+  const noise = (i: number) => {
+    const v = Math.sin(i * 12.9898 + r.x * 0.17 + r.y * 0.31) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  for (let i = 0; i < rim.length; i += 2) {
+    const a = (i / rim.length) * Math.PI * 2;
+    const facing = Math.sin(a); // 1: tam güney
+    if (facing < 0.08) continue;
+    const x = rim[i];
+    const y = rim[i + 1];
+    const n = noise(i);
+    if (i % 6 === 0) {
+      const lean = (n - 0.5) * 3;
+      const len = h * (0.55 + 0.45 * noise(i + 1));
+      line(ctx, 'rgba(0,0,0,0.2)', 1.1, [x, y + 2, x + lean, y + len]);
+      line(ctx, 'rgba(255,240,210,0.14)', 1, [x + 1.4, y + 2, x + 1.4 + lean, y + len * 0.8]);
+    }
+    if (i % 10 === 4 && n < 0.6) pebble(ctx, x + (n - 0.3) * 6, y + h + 2 + n * 4, 1 + n * 1.4);
+  }
+  ctx.strokeStyle = cliff.line;
+  ctx.lineWidth = 1.3;
+  outlinePath(ctx, reliefOutline(r, h));
+  ctx.stroke();
+  // Üst: çimen, biraz daha aydınlık; kenarda parlak bir şerit ve kontur.
+  const top = reliefOutline(r);
+  stamp(ctx, base, [top]);
+  ctx.save();
+  outlinePath(ctx, top);
+  ctx.clip();
+  ctx.fillStyle = theme.snow ? 'rgba(255,255,255,0.16)' : 'rgba(255,246,214,0.12)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,250,228,0.3)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = cliff.line;
+  ctx.lineWidth = 1.3;
+  outlinePath(ctx, top);
+  ctx.stroke();
+}
+
+/** Çukur: kenar çizgisi, kuzeyde görünen iç duvar, gölgeli çimen taban. */
+function hollow(ctx: Ctx, base: HTMLCanvasElement, r: Relief, theme: Theme): void {
+  const d = -r.h;
+  const { cliff } = theme;
+  const rim = reliefOutline(r);
+  const floor = reliefOutline(r, d);
+  ctx.save();
+  outlinePath(ctx, rim);
+  ctx.clip();
+  ctx.fillStyle = linear(ctx, 0, r.y - r.ry, 0, r.y - r.ry + d * 2.5, [
+    [0, mixRgb(cliff.bottom, cliff.top, 0)],
+    [1, mixRgb(cliff.bottom, cliff.top, 1)],
+  ]);
+  ctx.fill();
+  ctx.restore();
+  stamp(ctx, base, [rim, floor]);
+  ctx.save();
+  outlinePath(ctx, rim);
+  ctx.clip();
+  outlinePath(ctx, floor);
+  ctx.fillStyle = 'rgba(10,20,10,0.16)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,250,228,0.35)';
+  ctx.lineWidth = 2.5;
+  outlinePath(ctx, reliefOutline(r, 1.5));
+  ctx.stroke();
+  ctx.strokeStyle = cliff.line;
+  ctx.lineWidth = 1.3;
+  outlinePath(ctx, rim);
+  ctx.stroke();
 }
 
 /** Binanın altındaki çiğnenmiş toprak ve kenarındaki taşlar. */

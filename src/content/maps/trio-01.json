@@ -2,6 +2,7 @@
   "name": "trio-01",
   "title": "Üç Yol",
   "theme": "meadow",
+  "symmetry": "rotate-3",
   "width": 1280,
   "height": 720,
   "players": 3,
@@ -9,6 +10,15 @@
     "x": 640,
     "y": 400
   },
+  "relief": [
+    {
+      "x": 640,
+      "y": 394,
+      "rx": 82,
+      "ry": 56,
+      "h": 18
+    }
+  ],
   "buildings": [
     {
       "type": "village",

@@ -2,27 +2,50 @@
 //
 // Ekranın kenarlarında arayüz var: köşelerde oyuncu kartları (268×60), üstte ortada asker
 // çubuğu ve saat, sağda yüzde düğmeleri. Binalar bunların altına girmez:
-// - köşelerde (x < 300 ya da x > 980) y 165..560 arası (kartın altında, etiketiyle),
-// - üst ortada y ≥ 125, sağ kenarda (y 200..520) x ≤ 1160.
+// - köşelerde (x < 300 ya da x > 980) y 130..600 arası (kartın altında, etiketiyle),
+// - her yerde y ≥ 110, sağ kenarda (y 200..520) x ≤ 1170.
 // Her bina çifti en az 120 aralıklı, kenardan en az 40 içeride (testler denetler).
+//
+// Yükseltiler (relief) yalnızca görünüş: yayla (h > 0) ya da çukur (h < 0). Haritanın
+// simetrisiyle birlikte çoğaltılır. Bina ya yaylanın üstünde ya da yamaçtan uzakta durur
+// (testler denetler).
 import { writeFileSync } from 'node:fs';
 const out = process.argv[2];
 const W = 1280;
 const H = 720;
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 const B = (type, level, owner, units, x, y) => ({ type, level, owner, units, x: r6(x), y: r6(y) });
-const save = (name, title, theme, players, buildings, extra = {}) =>
-  writeFileSync(`${out}/${name}.json`, JSON.stringify({ name, title, theme, width: W, height: H, players, ...extra, buildings }, null, 2));
+const R = (x, y, rx, ry, h) => ({ x: r6(x), y: r6(y), rx, ry, h });
+const save = (name, title, theme, symmetry, players, buildings, relief = [], extra = {}) =>
+  writeFileSync(
+    `${out}/${name}.json`,
+    JSON.stringify({ name, title, theme, symmetry, width: W, height: H, players, ...extra, relief, buildings }, null, 2),
+  );
 
-/** Sol yarı tanımlanır, x ekseninde aynalanır; `swap` sahibi öbür yana götürür. */
-function mirrorX(left, swap) {
+const swap2 = (o) => (o === 0 ? 0 : 3 - o);
+
+/** Sol yarı tanımlanır, x ekseninde aynalanır; sahip öbür yana geçer. */
+function mirrorX(left) {
   const bs = [];
   for (const [t, l, o, u, x, y] of left) {
     bs.push(B(t, l, o, u, x, y));
-    if (x !== W / 2) bs.push(B(t, l, swap(o), u, W - x, y));
+    if (x !== W / 2) bs.push(B(t, l, swap2(o), u, W - x, y));
   }
   return bs;
 }
+const mirrorReliefX = (list) => list.flatMap(([x, y, rx, ry, h]) => (x === W / 2 ? [R(x, y, rx, ry, h)] : [R(x, y, rx, ry, h), R(W - x, y, rx, ry, h)]));
+
+/** Yarı tanımlanır, merkez etrafında 180° döndürülür (çapraz harita); sahip öbür yana geçer. */
+function point(half) {
+  const bs = [];
+  for (const [t, l, o, u, x, y] of half) {
+    bs.push(B(t, l, o, u, x, y));
+    if (x !== W / 2 || y !== H / 2) bs.push(B(t, l, swap2(o), u, W - x, H - y));
+  }
+  return bs;
+}
+const pointRelief = (list) =>
+  list.flatMap(([x, y, rx, ry, h]) => (x === W / 2 && y === H / 2 ? [R(x, y, rx, ry, h)] : [R(x, y, rx, ry, h), R(W - x, H - y, rx, ry, h)]));
 
 /** Sol üst çeyrek tanımlanır, iki aynayla çoğaltılır. Köşeler: 1 sol alt, 2 sağ üst, 3 sol üst, 4 sağ alt. */
 function quad(quarter, axis) {
@@ -41,125 +64,134 @@ function quad(quarter, axis) {
   }
   return [...bs, ...axis.map(([t, l, o, u, x, y]) => B(t, l, o, u, x, y))];
 }
-
-const swap2 = (o) => (o === 0 ? 0 : 3 - o);
+/** Çeyrek yükseltileri dört köşeye (yayla güneye baktığı için y aynasında merkez korunur). */
+const quadRelief = (quarter, axis = []) => [
+  ...quarter.flatMap(([x, y, rx, ry, h]) => [R(x, y, rx, ry, h), R(W - x, y, rx, ry, h), R(x, H - y, rx, ry, h), R(W - x, H - y, rx, ry, h)]),
+  ...axis.map(([x, y, rx, ry, h]) => R(x, y, rx, ry, h)),
+];
 
 // duel-01 "Ova" elle yazıldı (src/content/maps/duel-01.json); bot testleri onun bina sırasına bağlı.
 
-// ---- duel-02 "Kule Geçidi": ortadaki geçidi iki 2. seviye kule tutar; yanlarda uzun yol.
+// ---- duel-02 "Kule Geçidi": ortada yüksek bir geçit; iki 2. seviye kule ve büyük köy tepede.
 save(
   'duel-02',
   'Kule Geçidi',
   'autumn',
+  'mirror-x',
   2,
-  mirrorX(
-    [
-      ['village', 2, 1, 40, 125, 360],
-      ['village', 1, 0, 10, 270, 200],
-      ['village', 1, 0, 10, 270, 520],
-      ['village', 2, 0, 20, 425, 360],
-      ['tower', 2, 0, 25, 640, 230],
-      ['tower', 2, 0, 25, 640, 490],
-      ['village', 3, 0, 30, 640, 360],
-      ['forge', 1, 0, 20, 460, 150],
-      ['village', 1, 0, 10, 460, 590],
-      ['village', 2, 0, 20, 140, 600],
-    ],
-    swap2,
-  ),
+  mirrorX([
+    ['village', 2, 1, 40, 125, 360],
+    ['village', 1, 0, 10, 270, 200],
+    ['village', 1, 0, 10, 270, 520],
+    ['village', 2, 0, 20, 425, 360],
+    ['tower', 2, 0, 25, 640, 230],
+    ['tower', 2, 0, 25, 640, 490],
+    ['village', 3, 0, 30, 640, 360],
+    ['forge', 1, 0, 20, 460, 150],
+    ['village', 1, 0, 10, 460, 590],
+    ['village', 2, 0, 20, 140, 600],
+  ]),
+  mirrorReliefX([[640, 352, 100, 200, 26]]),
 );
 
-// ---- duel-03 "Karlı Geçit": üç şerit; üs önünde kule, ortada iki büyük köy, demirhane üstte.
+// ---- duel-03 "Karlı Geçit": üç şerit; üsler ve ortadaki iki büyük köy tepelerde.
 save(
   'duel-03',
   'Karlı Geçit',
   'winter',
+  'mirror-x',
   2,
-  mirrorX(
-    [
-      ['village', 2, 1, 40, 110, 360],
-      ['village', 1, 0, 10, 240, 190],
-      ['village', 1, 0, 10, 240, 530],
-      ['tower', 1, 0, 15, 380, 360],
-      ['village', 2, 0, 20, 470, 200],
-      ['village', 2, 0, 20, 470, 520],
-      ['forge', 1, 0, 20, 360, 120],
-      ['village', 1, 0, 10, 400, 640],
-      ['village', 3, 0, 30, 640, 250],
-      ['village', 3, 0, 30, 640, 470],
-    ],
-    swap2,
-  ),
+  mirrorX([
+    ['village', 2, 1, 40, 110, 360],
+    ['village', 1, 0, 10, 240, 190],
+    ['village', 1, 0, 10, 240, 530],
+    ['tower', 1, 0, 15, 380, 360],
+    ['village', 2, 0, 20, 470, 200],
+    ['village', 2, 0, 20, 470, 520],
+    ['forge', 1, 0, 20, 360, 120],
+    ['village', 1, 0, 10, 400, 640],
+    ['village', 3, 0, 30, 640, 250],
+    ['village', 3, 0, 30, 640, 470],
+  ]),
+  mirrorReliefX([
+    [70, 350, 110, 88, 20],
+    [640, 242, 86, 56, 16],
+    [640, 462, 86, 56, 16],
+  ]),
 );
 
-// ---- duel-04 "Bozkır": üsler yukarıda; ortada büyük köy, üstte kule, altta demirhane.
+// ---- duel-04 "Kale Tepesi": ortada büyük bir tepe (büyük köy ve iki kule üstünde); üsler
+// aşağıda, demirhaneler iki uçta.
 save(
   'duel-04',
-  'Bozkır',
+  'Kale Tepesi',
   'steppe',
+  'mirror-x',
   2,
-  mirrorX(
-    [
-      ['village', 2, 1, 40, 120, 250],
-      ['village', 1, 0, 10, 150, 450],
-      ['village', 1, 0, 10, 300, 150],
-      ['tower', 2, 0, 25, 330, 360],
-      ['village', 2, 0, 20, 250, 580],
-      ['forge', 1, 0, 20, 480, 250],
-      ['village', 2, 0, 20, 470, 500],
-      ['village', 1, 0, 10, 450, 640],
-      ['village', 3, 0, 30, 640, 360],
-      ['tower', 1, 0, 15, 640, 160],
-      ['forge', 1, 0, 20, 640, 590],
-    ],
-    swap2,
-  ),
+  mirrorX([
+    ['village', 2, 1, 40, 120, 470],
+    ['village', 1, 0, 10, 150, 250],
+    ['village', 1, 0, 10, 300, 600],
+    ['village', 1, 0, 10, 300, 380],
+    ['forge', 1, 0, 20, 420, 180],
+    ['village', 2, 0, 20, 460, 520],
+    ['tower', 1, 0, 15, 520, 330],
+    ['village', 3, 0, 30, 640, 300],
+    ['forge', 1, 0, 20, 640, 570],
+  ]),
+  mirrorReliefX([[640, 312, 190, 100, 32]]),
 );
 
-// ---- duel-05 "Yayla": çapraz dizilim; üsler üst köşelerde, yol aşağıya doğru açılır.
+// ---- duel-05 "Çapraz Vadi": üsler çapraz köşelerde (180° dönme); iki köşede kule ve
+// demirhaneli yaylalar, ortada tepede büyük köy.
 save(
   'duel-05',
-  'Yayla',
+  'Çapraz Vadi',
   'meadow',
+  'point',
   2,
-  mirrorX(
-    [
-      ['village', 2, 1, 40, 130, 170],
-      ['village', 1, 0, 10, 150, 400],
-      ['village', 1, 0, 10, 300, 290],
-      ['village', 2, 0, 20, 330, 520],
-      ['village', 1, 0, 10, 160, 590],
-      ['forge', 1, 0, 20, 450, 160],
-      ['tower', 1, 0, 15, 470, 390],
-      ['village', 2, 0, 20, 560, 560],
-      ['village', 3, 0, 30, 640, 260],
-      ['tower', 2, 0, 25, 640, 440],
-    ],
-    swap2,
-  ),
+  point([
+    ['village', 2, 1, 40, 140, 540],
+    ['village', 1, 0, 10, 150, 330],
+    ['village', 1, 0, 10, 330, 600],
+    ['village', 2, 0, 20, 330, 420],
+    ['tower', 1, 0, 15, 230, 180],
+    ['forge', 1, 0, 20, 400, 150],
+    ['village', 2, 0, 20, 520, 300],
+    ['village', 1, 0, 10, 500, 560],
+    ['village', 3, 0, 30, 640, 360],
+  ]),
+  pointRelief([
+    [300, 160, 170, 88, 22],
+    [640, 352, 82, 54, 16],
+  ]),
 );
 
 // ---- Üç oyunculu haritalar: merkez etrafında 120° dönme. Üç oyuncunun adil olduğu tek düzen bu:
 // ekranı yana doğru dolduran ayna düzenlerinde (12 deneme) ortadaki oyuncu iki yandan sıkışıp
 // bot maçlarının neredeyse hiçbirini kazanamadı. Dönme, binaları yatayda en çok ±300'e sığdırır;
 // yanlar orman ve göl kalır. Her oyuncunun payı bir kez tanımlanır: [tür, seviye, asker, yarıçap,
-// açı farkı]; ortadaki tek bina ayrı.
+// açı farkı]; ortadaki tek bina ayrı. Yükseltiler de [yarıçap, açı farkı, rx, ry, h] ile
+// her oyuncu için döndürülür.
 const C3 = { x: 640, y: 400 };
 const SEATS = [240, 0, 120]; // 1. oyuncu sol alt, 2. üst, 3. sağ alt
-function trio(name, title, theme, share, middle) {
-  const at = (r, deg) => {
-    const a = (deg * Math.PI) / 180;
-    return [C3.x + r * Math.sin(a), C3.y - r * Math.cos(a)];
-  };
-  const bs = SEATS.map((th, k) => B('village', 2, k + 1, 40, ...at(270, th)));
+const at3 = (r, deg) => {
+  const a = (deg * Math.PI) / 180;
+  return [C3.x + r * Math.sin(a), C3.y - r * Math.cos(a)];
+};
+function trio(name, title, theme, share, middle, relief = [], middleRelief = null) {
+  const bs = SEATS.map((th, k) => B('village', 2, k + 1, 40, ...at3(270, th)));
   // Pay gruplar halinde: her grup sırayla bütün oyuncular için yazılır (trio-01'in bina sırası
   // bot testlerine bağlı, değişmesin).
-  for (const group of share) for (const th of SEATS) for (const [t, l, u, r, d] of group) bs.push(B(t, l, 0, u, ...at(r, th + d)));
+  for (const group of share) for (const th of SEATS) for (const [t, l, u, r, d] of group) bs.push(B(t, l, 0, u, ...at3(r, th + d)));
   if (middle) bs.push(B(middle[0], middle[1], 0, middle[2], C3.x, C3.y));
-  save(name, title, theme, 3, bs, { center: C3 });
+  const rl = [];
+  for (const th of SEATS) for (const [r, d, rx, ry, h] of relief) rl.push(R(...at3(r, th + d).map((v, i) => v + (i === 1 ? -6 : 0)), rx, ry, h));
+  if (middleRelief) rl.push(R(C3.x, C3.y + middleRelief[3], middleRelief[0], middleRelief[1], middleRelief[2]));
+  save(name, title, theme, 'rotate-3', 3, bs, rl, { center: C3 });
 }
 
-// trio-01 "Üç Yol": ortada tek 2. seviye kule (eskiden üç kule iç içeydi).
+// trio-01 "Üç Yol": ortada tepede tek 2. seviye kule.
 trio(
   'trio-01',
   'Üç Yol',
@@ -173,9 +205,11 @@ trio(
     [['forge', 1, 20, 225, 60]],
   ],
   ['tower', 2, 25],
+  [],
+  [82, 56, 18, -6],
 );
 
-// trio-02 "Donmuş Göller": oyuncunun önünde kule, aralarda demirhane, ortada büyük köy.
+// trio-02 "Donmuş Göller": oyuncunun önünde kule, aralarda tepelerde demirhane, ortada büyük köy.
 trio(
   'trio-02',
   'Donmuş Göller',
@@ -189,12 +223,13 @@ trio(
     ],
   ],
   ['village', 3, 30],
+  [[230, 60, 76, 50, 16]],
 );
 
-// trio-03 "Kızıl Tepe": aralarda kuleler, önde köy, ortada demirhane.
+// trio-03 "Kızıl Krater": ortada çukurda demirhane, aralarda tepelerde kuleler.
 trio(
   'trio-03',
-  'Kızıl Tepe',
+  'Kızıl Krater',
   'steppe',
   [
     [
@@ -205,13 +240,17 @@ trio(
     ],
   ],
   ['forge', 1, 20],
+  [[215, 60, 70, 46, 16]],
+  [96, 64, -18, 0],
 );
 
-// ---- quad-01 "Dört Köşe": ortada bina yok (çapraz yollar oradan geçer); eksenlerde kuleler ve büyük köyler.
+// ---- quad-01 "Dört Köşe": üsler köşelerde yaylalarda; ortada bina yok (çapraz yollar oradan
+// geçer); eksenlerde kuleler ve büyük köyler.
 save(
   'quad-01',
   'Dört Köşe',
   'meadow',
+  'mirror-xy',
   4,
   quad(
     [
@@ -228,13 +267,16 @@ save(
       ['village', 3, 0, 30, 790, 360],
     ],
   ),
+  quadRelief([[100, 160, 120, 78, 20]]),
 );
 
-// ---- quad-02 "Demirhane Meydanı": ortada dört demirhane, köşelerde birer kule.
+// ---- quad-02 "Demirhane Meydanı": ortada çukur bir meydan, çevresinde dört demirhane;
+// köşelerde birer kule.
 save(
   'quad-02',
   'Demirhane Meydanı',
   'autumn',
+  'mirror-xy',
   4,
   quad(
     [
@@ -252,13 +294,15 @@ save(
       ['forge', 1, 0, 20, 790, 360],
     ],
   ),
+  quadRelief([], [[640, 356, 92, 58, -16]]),
 );
 
-// ---- quad-03 "Buzul Meydanı": eksenlerde kuleler ve iki büyük köy; ortası boş.
+// ---- quad-03 "Buzul Meydanı": eksenlerde tepelerde kuleler ve iki büyük köy; ortası boş.
 save(
   'quad-03',
   'Buzul Meydanı',
   'winter',
+  'mirror-xy',
   4,
   quad(
     [
@@ -275,13 +319,24 @@ save(
       ['village', 3, 0, 30, 800, 360],
     ],
   ),
+  quadRelief(
+    [],
+    [
+      [640, 164, 84, 54, 18],
+      [640, 544, 84, 54, 18],
+      [480, 354, 84, 56, 18],
+      [800, 354, 84, 56, 18],
+    ],
+  ),
 );
 
-// ---- quad-04 "Kum Kalesi": köşelerde kule ve demirhane, yatay eksende kuleler, dikeyde büyük köyler.
+// ---- quad-04 "Kum Kalesi": ortada büyük bir kale tepesi (iki büyük köy, iki kule üstünde);
+// köşelerde kule ve demirhane.
 save(
   'quad-04',
   'Kum Kalesi',
   'steppe',
+  'mirror-xy',
   4,
   quad(
     [
@@ -298,4 +353,5 @@ save(
       ['tower', 2, 0, 25, 810, 360],
     ],
   ),
+  quadRelief([], [[640, 352, 228, 168, 32]]),
 );

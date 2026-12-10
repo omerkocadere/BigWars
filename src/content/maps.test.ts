@@ -3,6 +3,7 @@ import { World } from '../core/world.ts';
 import type { MapData } from '../core/types.ts';
 import { MAPS } from './maps/index.ts';
 import { mapFor, MODES, MODE_IDS } from './modes.ts';
+import { insideRelief, onSlope } from '../render/relief.ts';
 
 /**
  * Harita adaleti: her oyuncunun yeri simetriyle bir diğerine dönüşür ve dönüşen yerden
@@ -120,13 +121,28 @@ describe('haritalar', () => {
     }
   });
 
-  it.each(family('duel-'))('%s: sol-sağ ayna, yollar birebir', (name) => {
-    const map = MAPS[name];
-    const to = mapping(map, (x, y) => [map.width - x, y], (o) => (o === 0 ? 0 : 3 - o));
-    expect(routesMatch(new World(map), to, 0)).toBe(0);
+  const bySymmetry = (sym: MapData['symmetry']) => Object.keys(MAPS).filter((n) => MAPS[n].symmetry === sym);
+
+  it('her haritanın simetrisi yazılı; 1v1 haritaları ayna ya da çapraz', () => {
+    for (const map of Object.values(MAPS)) expect(map.symmetry, map.name).toBeTruthy();
+    for (const name of family('duel-')) expect(['mirror-x', 'point']).toContain(MAPS[name].symmetry);
+    for (const name of family('trio-')) expect(MAPS[name].symmetry).toBe('rotate-3');
+    for (const name of family('quad-')) expect(MAPS[name].symmetry).toBe('mirror-xy');
   });
 
-  it.each(family('quad-'))('%s: iki ayna, yollar birebir', (name) => {
+  it.each(bySymmetry('mirror-x'))('%s: sol-sağ ayna, yollar birebir', (name) => {
+    const map = MAPS[name];
+    const to = mapping(map, (x, y) => [map.width - x, y], (o) => (o === 0 ? 0 : 3 - o));
+    routesMatch(new World(map), to, 0.003);
+  });
+
+  it.each(bySymmetry('point'))('%s: merkez etrafında 180° dönme (çapraz), yollar eşit', (name) => {
+    const map = MAPS[name];
+    const to = mapping(map, (x, y) => [map.width - x, map.height - y], (o) => (o === 0 ? 0 : 3 - o));
+    routesMatch(new World(map), to, 0.003);
+  });
+
+  it.each(bySymmetry('mirror-xy'))('%s: iki ayna, yollar birebir', (name) => {
     const map = MAPS[name];
     // Köşeler: 1 sol alt, 2 sağ üst, 3 sol üst, 4 sağ alt.
     const mx = [0, 4, 3, 2, 1];
@@ -138,7 +154,7 @@ describe('haritalar', () => {
     routesMatch(world, mapping(map, (x, y) => [x, map.height - y], (o) => my[o]), 0.003);
   });
 
-  it.each(family('trio-'))('%s: merkez etrafında 120° dönme; yollar binde 3 içinde eşit, şekilleri örtüşüyor', (name) => {
+  it.each(bySymmetry('rotate-3'))('%s: merkez etrafında 120° dönme; yollar binde 3 içinde eşit, şekilleri örtüşüyor', (name) => {
     const map = MAPS[name];
     const c = map.center!;
     // Testte açı kullanmak serbest; çekirdek kullanmaz.
@@ -154,6 +170,23 @@ describe('haritalar', () => {
     routesMatch(world, to, 0.003);
     // Bina tam ortadaysa her oyuncu aynı yandan dolanır (kayan nokta gürültüsü yanı seçmez).
     expect(shapeGap(world, to, rot)).toBeLessThan(3);
+  });
+
+  it.each(Object.values(MAPS))('$name: binalar ya yaylanın üstünde ya yamaçtan uzakta; çukura yarım girmiyor', (map) => {
+    for (const r of map.relief ?? []) {
+      for (const b of map.buildings) {
+        const where = `${map.name} bina ${b.x},${b.y} yükselti ${r.x},${r.y}`;
+        if (r.h > 0) {
+          // Binanın tabanı (merkezin 12 altı) yaylanın içinde, kenara %8 pay; ya da yamaçla hiç işi yok.
+          const onTop = insideRelief(r, b.x, b.y + 12, 0.92) && insideRelief(r, b.x, b.y - 12, 0.92);
+          const clear = !insideRelief(r, b.x, b.y, 1.12) && !onSlope(r, b.x, b.y, 12);
+          expect(onTop || clear, where).toBe(true);
+        } else {
+          const inFloor = insideRelief(r, b.x, b.y + 12 + r.h, 0.85) && insideRelief(r, b.x, b.y, 0.85);
+          expect(inFloor || !insideRelief(r, b.x, b.y, 1.2), where).toBe(true);
+        }
+      }
+    }
   });
 
   it('her maç türünün takım listesi bütün haritalarının oyuncu sayısına uyuyor', () => {

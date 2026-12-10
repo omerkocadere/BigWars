@@ -2,9 +2,40 @@
   "name": "quad-01",
   "title": "Dört Köşe",
   "theme": "meadow",
+  "symmetry": "mirror-xy",
   "width": 1280,
   "height": 720,
   "players": 4,
+  "relief": [
+    {
+      "x": 100,
+      "y": 160,
+      "rx": 120,
+      "ry": 78,
+      "h": 20
+    },
+    {
+      "x": 1180,
+      "y": 160,
+      "rx": 120,
+      "ry": 78,
+      "h": 20
+    },
+    {
+      "x": 100,
+      "y": 560,
+      "rx": 120,
+      "ry": 78,
+      "h": 20
+    },
+    {
+      "x": 1180,
+      "y": 560,
+      "rx": 120,
+      "ry": 78,
+      "h": 20
+    }
+  ],
   "buildings": [
     {
       "type": "village",

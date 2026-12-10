@@ -6,6 +6,7 @@ import { ATLAS, buildAtlas, UNIT_SCALE, unitFrames } from './art.ts';
 import type { GameConfig } from './config.ts';
 import { addBuildingArt, addGround } from './ground.ts';
 import { showGuide } from './Guide.ts';
+import { mapLabel, RANDOM_MAP, showMapPicker } from './MapPicker.ts';
 import { DEPTH, fitView, VIEW } from './layout.ts';
 import { COLOR, CSS } from './palette.ts';
 import { loadSetting, saveSetting } from './settings.ts';
@@ -17,6 +18,8 @@ import { Backing, PanelButton, textStyle } from './ui.ts';
 export interface MatchStart {
   readonly bot: PresetName;
   readonly mode?: ModeId;
+  /** Seçilen harita; verilmezse maç tohumla türün haritalarından birini seçer. */
+  readonly map?: string;
   /** Maç tohumu; verilmezse adres ayarındaki (o da yoksa rastgele). */
   readonly seed?: number;
   /** Performans testi (başlığa art arda 5 dokunuş ya da ?stress). */
@@ -41,6 +44,9 @@ export class MenuScene extends Phaser.Scene {
   private botButtons: Array<{ preset: PresetName; button: PanelButton }> = [];
   private modeButtons: Array<{ id: ModeId; button: PanelButton }> = [];
   private modeNote!: Phaser.GameObjects.Text;
+  private mapButton!: PanelButton;
+  /** Bu türde seçili harita (adı ya da RANDOM_MAP). */
+  private map = RANDOM_MAP;
 
   constructor(config: GameConfig) {
     super('menu');
@@ -74,19 +80,23 @@ export class MenuScene extends Phaser.Scene {
     new PanelButton(this, cx, 268, 340, 80, 'Oyna', COLOR.you, DEPTH.hud, () => this.play());
 
     // Seçenekler arka plandaki süsün üstünde okunsun diye yarı saydam kartta.
-    new Backing(this, DEPTH.hud, 0x10141b, 0.55).place(cx - 400, 322, 800, 236);
-    this.add.text(cx, 340, 'Maç', textStyle(20, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
+    new Backing(this, DEPTH.hud, 0x10141b, 0.55).place(cx - 400, 316, 800, 266);
+    this.add.text(cx, 332, 'Maç', textStyle(20, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
     this.modeButtons = MODE_IDS.map((id, i) => ({
       id,
-      button: new PanelButton(this, cx + (i - 1.5) * 190, 386, 170, 52, MODES[id].label, COLOR.panel, DEPTH.hud, () => this.pickMode(id)),
+      button: new PanelButton(this, cx + (i - 1.5) * 190, 372, 170, 52, MODES[id].label, COLOR.panel, DEPTH.hud, () => this.pickMode(id)),
     }));
-    this.modeNote = this.add.text(cx, 432, '', textStyle(18, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.modeNote = this.add.text(cx, 412, '', textStyle(17, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.mapButton = new PanelButton(this, cx, 456, 520, 50, '', COLOR.panel, DEPTH.hud, () =>
+      showMapPicker(this, this.mode, this.map, (name) => this.pickMap(name)),
+    );
     this.pickMode(this.mode);
+    if (import.meta.env.DEV) window.__menu = { openMaps: () => showMapPicker(this, this.mode, this.map, (name) => this.pickMap(name)) };
 
-    this.add.text(cx, 474, 'Zorluk', textStyle(20, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
+    this.add.text(cx, 500, 'Zorluk', textStyle(20, CSS.dim)).setOrigin(0.5).setDepth(DEPTH.hud);
     this.botButtons = BOTS.map((b, i) => ({
       preset: b.preset,
-      button: new PanelButton(this, cx + (i - 1) * 230, 520, 200, 52, b.label, COLOR.panel, DEPTH.hud, () => this.pickBot(b.preset)),
+      button: new PanelButton(this, cx + (i - 1) * 230, 542, 200, 52, b.label, COLOR.panel, DEPTH.hud, () => this.pickBot(b.preset)),
     }));
     this.pickBot(this.bot);
 
@@ -109,6 +119,14 @@ export class MenuScene extends Phaser.Scene {
     saveSetting('mode', id);
     for (const m of this.modeButtons) m.button.setOn(m.id === id);
     this.modeNote.setText(MODES[id].description);
+    const saved = loadSetting(`map.${id}`) ?? RANDOM_MAP;
+    this.pickMap(MODES[id].maps.some((m) => m.name === saved) ? saved : RANDOM_MAP);
+  }
+
+  private pickMap(name: string): void {
+    this.map = name;
+    saveSetting(`map.${this.mode}`, name);
+    this.mapButton.setLabel(`Harita: ${mapLabel(this.mode, name)}`);
   }
 
   private pickBot(preset: PresetName): void {
@@ -119,7 +137,12 @@ export class MenuScene extends Phaser.Scene {
 
   /** İlk oyunda önce kılavuz açılır. */
   private play(): void {
-    const start: MatchStart = { bot: this.bot, mode: this.mode, seed: Math.floor(Math.random() * 2 ** 31) };
+    const start: MatchStart = {
+      bot: this.bot,
+      mode: this.mode,
+      seed: Math.floor(Math.random() * 2 ** 31),
+      ...(this.map === RANDOM_MAP ? {} : { map: this.map }),
+    };
     if (loadSetting('guideSeen') === '1') {
       this.scene.start('game', start);
       return;

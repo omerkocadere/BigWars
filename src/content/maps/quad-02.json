@@ -2,9 +2,19 @@
   "name": "quad-02",
   "title": "Demirhane Meydanı",
   "theme": "autumn",
+  "symmetry": "mirror-xy",
   "width": 1280,
   "height": 720,
   "players": 4,
+  "relief": [
+    {
+      "x": 640,
+      "y": 356,
+      "rx": 92,
+      "ry": 58,
+      "h": -16
+    }
+  ],
   "buildings": [
     {
       "type": "village",

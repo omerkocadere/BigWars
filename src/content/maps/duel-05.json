@@ -1,26 +1,57 @@
 {
   "name": "duel-05",
-  "title": "Yayla",
+  "title": "Çapraz Vadi",
   "theme": "meadow",
+  "symmetry": "point",
   "width": 1280,
   "height": 720,
   "players": 2,
+  "relief": [
+    {
+      "x": 300,
+      "y": 160,
+      "rx": 170,
+      "ry": 88,
+      "h": 22
+    },
+    {
+      "x": 980,
+      "y": 560,
+      "rx": 170,
+      "ry": 88,
+      "h": 22
+    },
+    {
+      "x": 640,
+      "y": 352,
+      "rx": 82,
+      "ry": 54,
+      "h": 16
+    },
+    {
+      "x": 640,
+      "y": 368,
+      "rx": 82,
+      "ry": 54,
+      "h": 16
+    }
+  ],
   "buildings": [
     {
       "type": "village",
       "level": 2,
       "owner": 1,
       "units": 40,
-      "x": 130,
-      "y": 170
+      "x": 140,
+      "y": 540
     },
     {
       "type": "village",
       "level": 2,
       "owner": 2,
       "units": 40,
-      "x": 1150,
-      "y": 170
+      "x": 1140,
+      "y": 180
     },
     {
       "type": "village",
@@ -28,7 +59,7 @@
       "owner": 0,
       "units": 10,
       "x": 150,
-      "y": 400
+      "y": 330
     },
     {
       "type": "village",
@@ -36,23 +67,23 @@
       "owner": 0,
       "units": 10,
       "x": 1130,
-      "y": 400
+      "y": 390
     },
     {
       "type": "village",
       "level": 1,
       "owner": 0,
       "units": 10,
-      "x": 300,
-      "y": 290
+      "x": 330,
+      "y": 600
     },
     {
       "type": "village",
       "level": 1,
       "owner": 0,
       "units": 10,
-      "x": 980,
-      "y": 290
+      "x": 950,
+      "y": 120
     },
     {
       "type": "village",
@@ -60,7 +91,7 @@
       "owner": 0,
       "units": 20,
       "x": 330,
-      "y": 520
+      "y": 420
     },
     {
       "type": "village",
@@ -68,71 +99,71 @@
       "owner": 0,
       "units": 20,
       "x": 950,
-      "y": 520
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 160,
-      "y": 590
-    },
-    {
-      "type": "village",
-      "level": 1,
-      "owner": 0,
-      "units": 10,
-      "x": 1120,
-      "y": 590
-    },
-    {
-      "type": "forge",
-      "level": 1,
-      "owner": 0,
-      "units": 20,
-      "x": 450,
-      "y": 160
-    },
-    {
-      "type": "forge",
-      "level": 1,
-      "owner": 0,
-      "units": 20,
-      "x": 830,
-      "y": 160
+      "y": 300
     },
     {
       "type": "tower",
       "level": 1,
       "owner": 0,
       "units": 15,
-      "x": 470,
-      "y": 390
+      "x": 230,
+      "y": 180
     },
     {
       "type": "tower",
       "level": 1,
       "owner": 0,
       "units": 15,
-      "x": 810,
-      "y": 390
+      "x": 1050,
+      "y": 540
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 400,
+      "y": 150
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 880,
+      "y": 570
     },
     {
       "type": "village",
       "level": 2,
       "owner": 0,
       "units": 20,
-      "x": 560,
-      "y": 560
+      "x": 520,
+      "y": 300
     },
     {
       "type": "village",
       "level": 2,
       "owner": 0,
       "units": 20,
-      "x": 720,
+      "x": 760,
+      "y": 420
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 500,
       "y": 560
+    },
+    {
+      "type": "village",
+      "level": 1,
+      "owner": 0,
+      "units": 10,
+      "x": 780,
+      "y": 160
     },
     {
       "type": "village",
@@ -140,15 +171,7 @@
       "owner": 0,
       "units": 30,
       "x": 640,
-      "y": 260
-    },
-    {
-      "type": "tower",
-      "level": 2,
-      "owner": 0,
-      "units": 25,
-      "x": 640,
-      "y": 440
+      "y": 360
     }
   ]
 }

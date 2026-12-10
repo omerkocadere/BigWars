@@ -36,6 +36,8 @@ declare global {
   interface Window {
     /** Geliştirme sırasında konsoldan ve test araçlarından erişim. */
     __game?: { world: World; scene: GameScene };
+    /** Geliştirmede menüyü dokunmadan sürmek için (harita seçici). */
+    __menu?: { openMaps: () => void };
   }
 }
 
@@ -91,9 +93,10 @@ export class GameScene extends Phaser.Scene {
     // Her maç yeni tohum (adresle sabitlenebilir): botlar ve eşitlik bozucu (K1.5).
     const seed = online ? online.seed : (data.seed ?? this.config.seed);
     this.driver = online ? new MatchDriver(online, RULES) : null;
-    this.world = this.driver ? this.driver.world : new World(mapFor(mode, seed, this.config.map), RULES, { recordEvents: true, teams: mode.teams, seed });
+    this.world = this.driver ? this.driver.world : new World(mapFor(mode, seed, data.map ?? this.config.map), RULES, { recordEvents: true, teams: mode.teams, seed });
     this.you = online ? online.you : 1;
-    const start: MatchStart = { bot: this.botName, mode: this.mode, stress };
+    // Yeniden oyna aynı haritayı açar (seçildiyse); rastgeleyse yeni tohum yeni harita seçer.
+    const start: MatchStart = { bot: this.botName, mode: this.mode, stress, ...(data.map ? { map: data.map } : {}) };
     this.stress = stress
       ? new StressTest(this, this.world, () => this.scene.start('menu'), () => this.scene.restart(start))
       : null;
@@ -113,7 +116,7 @@ export class GameScene extends Phaser.Scene {
     this.ended = false;
     this.eliminatedShown = false;
     const colors = new PlayerColors(this.world, this.you);
-    addGround(this, this.world.map.name, this.world.buildings, roadsOf(this.world), this.world.map.theme);
+    addGround(this, this.world.map.name, this.world.buildings, roadsOf(this.world), this.world.map.theme, this.world.map.relief);
     this.view = new WorldView(this, this.world, colors);
     this.hud = new Hud(this, this.world, this.you, colors, {
       online: online !== null,

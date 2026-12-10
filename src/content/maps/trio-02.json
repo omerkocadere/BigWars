@@ -2,6 +2,7 @@
   "name": "trio-02",
   "title": "Donmuş Göller",
   "theme": "winter",
+  "symmetry": "rotate-3",
   "width": 1280,
   "height": 720,
   "players": 3,
@@ -9,6 +10,29 @@
     "x": 640,
     "y": 400
   },
+  "relief": [
+    {
+      "x": 440.814157,
+      "y": 279,
+      "rx": 76,
+      "ry": 50,
+      "h": 16
+    },
+    {
+      "x": 839.185843,
+      "y": 279,
+      "rx": 76,
+      "ry": 50,
+      "h": 16
+    },
+    {
+      "x": 640,
+      "y": 624,
+      "rx": 76,
+      "ry": 50,
+      "h": 16
+    }
+  ],
   "buildings": [
     {
       "type": "village",

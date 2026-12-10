@@ -2,9 +2,15 @@
   "name": "duel-01",
   "title": "Ova",
   "theme": "meadow",
+  "symmetry": "mirror-x",
   "width": 1280,
   "height": 720,
   "players": 2,
+  "relief": [
+    { "x": 640, "y": 352, "rx": 82, "ry": 54, "h": 16 },
+    { "x": 640, "y": 134, "rx": 74, "ry": 48, "h": 14 },
+    { "x": 640, "y": 574, "rx": 74, "ry": 48, "h": 14 }
+  ],
   "buildings": [
     { "type": "village", "level": 2, "owner": 1, "units": 40, "x": 110, "y": 360 },
     { "type": "village", "level": 2, "owner": 2, "units": 40, "x": 1170, "y": 360 },

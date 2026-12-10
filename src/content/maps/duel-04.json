@@ -1,10 +1,20 @@
 {
   "name": "duel-04",
-  "title": "Bozkır",
+  "title": "Kale Tepesi",
   "theme": "steppe",
+  "symmetry": "mirror-x",
   "width": 1280,
   "height": 720,
   "players": 2,
+  "relief": [
+    {
+      "x": 640,
+      "y": 312,
+      "rx": 190,
+      "ry": 100,
+      "h": 32
+    }
+  ],
   "buildings": [
     {
       "type": "village",
@@ -12,7 +22,7 @@
       "owner": 1,
       "units": 40,
       "x": 120,
-      "y": 250
+      "y": 470
     },
     {
       "type": "village",
@@ -20,7 +30,7 @@
       "owner": 2,
       "units": 40,
       "x": 1160,
-      "y": 250
+      "y": 470
     },
     {
       "type": "village",
@@ -28,7 +38,7 @@
       "owner": 0,
       "units": 10,
       "x": 150,
-      "y": 450
+      "y": 250
     },
     {
       "type": "village",
@@ -36,7 +46,7 @@
       "owner": 0,
       "units": 10,
       "x": 1130,
-      "y": 450
+      "y": 250
     },
     {
       "type": "village",
@@ -44,7 +54,7 @@
       "owner": 0,
       "units": 10,
       "x": 300,
-      "y": 150
+      "y": 600
     },
     {
       "type": "village",
@@ -52,87 +62,71 @@
       "owner": 0,
       "units": 10,
       "x": 980,
-      "y": 150
-    },
-    {
-      "type": "tower",
-      "level": 2,
-      "owner": 0,
-      "units": 25,
-      "x": 330,
-      "y": 360
-    },
-    {
-      "type": "tower",
-      "level": 2,
-      "owner": 0,
-      "units": 25,
-      "x": 950,
-      "y": 360
-    },
-    {
-      "type": "village",
-      "level": 2,
-      "owner": 0,
-      "units": 20,
-      "x": 250,
-      "y": 580
-    },
-    {
-      "type": "village",
-      "level": 2,
-      "owner": 0,
-      "units": 20,
-      "x": 1030,
-      "y": 580
-    },
-    {
-      "type": "forge",
-      "level": 1,
-      "owner": 0,
-      "units": 20,
-      "x": 480,
-      "y": 250
-    },
-    {
-      "type": "forge",
-      "level": 1,
-      "owner": 0,
-      "units": 20,
-      "x": 800,
-      "y": 250
-    },
-    {
-      "type": "village",
-      "level": 2,
-      "owner": 0,
-      "units": 20,
-      "x": 470,
-      "y": 500
-    },
-    {
-      "type": "village",
-      "level": 2,
-      "owner": 0,
-      "units": 20,
-      "x": 810,
-      "y": 500
+      "y": 600
     },
     {
       "type": "village",
       "level": 1,
       "owner": 0,
       "units": 10,
-      "x": 450,
-      "y": 640
+      "x": 300,
+      "y": 380
     },
     {
       "type": "village",
       "level": 1,
       "owner": 0,
       "units": 10,
-      "x": 830,
-      "y": 640
+      "x": 980,
+      "y": 380
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 420,
+      "y": 180
+    },
+    {
+      "type": "forge",
+      "level": 1,
+      "owner": 0,
+      "units": 20,
+      "x": 860,
+      "y": 180
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 460,
+      "y": 520
+    },
+    {
+      "type": "village",
+      "level": 2,
+      "owner": 0,
+      "units": 20,
+      "x": 820,
+      "y": 520
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 520,
+      "y": 330
+    },
+    {
+      "type": "tower",
+      "level": 1,
+      "owner": 0,
+      "units": 15,
+      "x": 760,
+      "y": 330
     },
     {
       "type": "village",
@@ -140,15 +134,7 @@
       "owner": 0,
       "units": 30,
       "x": 640,
-      "y": 360
-    },
-    {
-      "type": "tower",
-      "level": 1,
-      "owner": 0,
-      "units": 15,
-      "x": 640,
-      "y": 160
+      "y": 300
     },
     {
       "type": "forge",
@@ -156,7 +142,7 @@
       "owner": 0,
       "units": 20,
       "x": 640,
-      "y": 590
+      "y": 570
     }
   ]
 }

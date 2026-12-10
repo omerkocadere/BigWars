@@ -35,7 +35,22 @@ export interface MapData {
   center?: { x: number; y: number };
   /** Zemin teması (yalnızca görünüş; kurallara etkisi yok): meadow, autumn, winter, steppe. */
   theme?: string;
+  /**
+   * Yükseltiler (yalnızca görünüş): `h` > 0 yayla (kenarında kayalık yamaç), `h` < 0 çukur.
+   * Kenarı dalgalı bir elips; `h` ekrandaki yamaç yüksekliği.
+   */
+  relief?: Relief[];
+  /** Haritanın simetrisi (adalet testleri buna göre denetler). */
+  symmetry?: 'mirror-x' | 'point' | 'rotate-3' | 'mirror-xy';
   buildings: MapBuilding[];
+}
+
+export interface Relief {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+  h: number;
 }
 
 export const SEND_PERCENTS = [25, 50, 75, 100] as const;

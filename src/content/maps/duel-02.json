@@ -2,9 +2,19 @@
   "name": "duel-02",
   "title": "Kule Geçidi",
   "theme": "autumn",
+  "symmetry": "mirror-x",
   "width": 1280,
   "height": 720,
   "players": 2,
+  "relief": [
+    {
+      "x": 640,
+      "y": 352,
+      "rx": 100,
+      "ry": 200,
+      "h": 26
+    }
+  ],
   "buildings": [
     {
       "type": "village",

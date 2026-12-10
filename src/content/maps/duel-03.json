@@ -2,9 +2,40 @@
   "name": "duel-03",
   "title": "Karlı Geçit",
   "theme": "winter",
+  "symmetry": "mirror-x",
   "width": 1280,
   "height": 720,
   "players": 2,
+  "relief": [
+    {
+      "x": 70,
+      "y": 350,
+      "rx": 110,
+      "ry": 88,
+      "h": 20
+    },
+    {
+      "x": 1210,
+      "y": 350,
+      "rx": 110,
+      "ry": 88,
+      "h": 20
+    },
+    {
+      "x": 640,
+      "y": 242,
+      "rx": 86,
+      "ry": 56,
+      "h": 16
+    },
+    {
+      "x": 640,
+      "y": 462,
+      "rx": 86,
+      "ry": 56,
+      "h": 16
+    }
+  ],
   "buildings": [
     {
       "type": "village",

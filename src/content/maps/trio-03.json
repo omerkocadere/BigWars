@@ -1,7 +1,8 @@
 {
   "name": "trio-03",
-  "title": "Kızıl Tepe",
+  "title": "Kızıl Krater",
   "theme": "steppe",
+  "symmetry": "rotate-3",
   "width": 1280,
   "height": 720,
   "players": 3,
@@ -9,6 +10,36 @@
     "x": 640,
     "y": 400
   },
+  "relief": [
+    {
+      "x": 453.804538,
+      "y": 286.5,
+      "rx": 70,
+      "ry": 46,
+      "h": 16
+    },
+    {
+      "x": 826.195462,
+      "y": 286.5,
+      "rx": 70,
+      "ry": 46,
+      "h": 16
+    },
+    {
+      "x": 640,
+      "y": 609,
+      "rx": 70,
+      "ry": 46,
+      "h": 16
+    },
+    {
+      "x": 640,
+      "y": 400,
+      "rx": 96,
+      "ry": 64,
+      "h": -18
+    }
+  ],
   "buildings": [
     {
       "type": "village",

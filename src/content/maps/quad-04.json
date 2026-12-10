@@ -2,9 +2,19 @@
   "name": "quad-04",
   "title": "Kum Kalesi",
   "theme": "steppe",
+  "symmetry": "mirror-xy",
   "width": 1280,
   "height": 720,
   "players": 4,
+  "relief": [
+    {
+      "x": 640,
+      "y": 352,
+      "rx": 228,
+      "ry": 168,
+      "h": 32
+    }
+  ],
   "buildings": [
     {
       "type": "village",

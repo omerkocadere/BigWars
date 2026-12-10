@@ -1,8 +1,8 @@
 /**
- * Cihazda kalan küçük ayarlar (seçilen rakip ve maç türü, kılavuz görüldü mü, sunucu adresi,
- * efekt ve müzik açık mı). Depolama yoksa sessizce geçer.
+ * Cihazda kalan küçük ayarlar (seçilen rakip, maç türü ve her türün haritası, kılavuz görüldü
+ * mü, sunucu adresi, efekt ve müzik açık mı). Depolama yoksa sessizce geçer.
  */
-type SettingKey = 'bot' | 'mode' | 'guideSeen' | 'server' | 'sfx' | 'music';
+type SettingKey = 'bot' | 'mode' | 'guideSeen' | 'server' | 'sfx' | 'music' | `map.${string}`;
 
 const PREFIX = 'bigwars.';
 

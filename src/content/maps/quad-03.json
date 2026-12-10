@@ -2,9 +2,40 @@
   "name": "quad-03",
   "title": "Buzul Meydanı",
   "theme": "winter",
+  "symmetry": "mirror-xy",
   "width": 1280,
   "height": 720,
   "players": 4,
+  "relief": [
+    {
+      "x": 640,
+      "y": 164,
+      "rx": 84,
+      "ry": 54,
+      "h": 18
+    },
+    {
+      "x": 640,
+      "y": 544,
+      "rx": 84,
+      "ry": 54,
+      "h": 18
+    },
+    {
+      "x": 480,
+      "y": 354,
+      "rx": 84,
+      "ry": 56,
+      "h": 18
+    },
+    {
+      "x": 800,
+      "y": 354,
+      "rx": 84,
+      "ry": 56,
+      "h": 18
+    }
+  ],
   "buildings": [
     {
       "type": "village",

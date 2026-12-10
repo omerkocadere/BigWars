@@ -1,6 +1,6 @@
 import type * as Phaser from 'phaser';
 import { mulberry32 } from '../core/rng.ts';
-import type { BuildingType } from '../core/types.ts';
+import type { BuildingType, Relief } from '../core/types.ts';
 import type { World } from '../core/world.ts';
 import { drawGround, isThemeId, THEMES, type GroundRect, type GroundSpot, type Road } from '../render/terrain.ts';
 import { ART_SCALE, ATLAS, buildingFrame, buildingOrigin } from './art.ts';
@@ -21,7 +21,8 @@ let drawnFor = '';
 
 /**
  * Zemini ekler. `name` aynıysa doku yeniden çizilmez; `spots` binaların yerleri (altları toprak
- * meydan), `roads` binalar arası toprak yollar, `theme` mevsim (bilinmeyen ad: yaz çayırı).
+ * meydan), `roads` binalar arası toprak yollar, `theme` mevsim (bilinmeyen ad: yaz çayırı),
+ * `relief` yaylalar ve çukurlar.
  */
 export function addGround(
   scene: Phaser.Scene,
@@ -29,6 +30,7 @@ export function addGround(
   spots: readonly GroundSpot[],
   roads: readonly Road[] = [],
   theme = 'meadow',
+  relief: readonly Relief[] = [],
 ): Phaser.GameObjects.Image {
   const w = VIEW.w * RENDER_SCALE;
   const h = VIEW.h * RENDER_SCALE;
@@ -41,7 +43,7 @@ export function addGround(
     const ctx = tex.context;
     ctx.save();
     ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
-    drawGround(ctx, VIEW.w, VIEW.h, spots, mulberry32(seedOf(name)), HUD_AREAS, roads, THEMES[isThemeId(theme) ? theme : 'meadow']);
+    drawGround(ctx, VIEW.w, VIEW.h, spots, mulberry32(seedOf(name)), HUD_AREAS, roads, THEMES[isThemeId(theme) ? theme : 'meadow'], relief);
     ctx.restore();
     tex.refresh();
   }
